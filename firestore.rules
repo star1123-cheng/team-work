@@ -1,0 +1,76 @@
+rules_version = '2';
+
+// Firestore 安全規則（負責人：張○誠）
+// 依照 docs/合作分工表.md 7-2：
+//   - 所有讀寫都必須先登入。
+//   - users：只能讀寫自己的資料，而且欄位與值都要通過檢查。
+//   - questions：只能讀自己的題目，查詢一定要加 limit()（最多 50 筆）；寫入只能由後端進行。
+//   - answers、drafts、usage：前端完全不能讀寫，只有後端（服務帳戶）可以使用。
+// 後端用的 firebase-admin 不受這份規則限制，所以前端擋得越嚴越安全。
+
+service cloud.firestore {
+  match /databases/{database}/documents {
+
+    function signedIn() {
+      return request.auth != null;
+    }
+
+    // 帳號必須是「5 位數代號@teachbot.example」
+    function studentCode() {
+      return request.auth.token.email.split('@')[0];
+    }
+
+    function isStudentAccount() {
+      return signedIn()
+        && request.auth.token.email is string
+        && request.auth.token.email.matches('^[0-9]{5}@teachbot[.]example$');
+    }
+
+    function isSelf(uid) {
+      return isStudentAccount() && request.auth.uid == uid;
+    }
+
+    // 機器人名稱與造型只能從預設清單挑選
+    // （暫定清單，第 3 天會議定案後，要和 public/js/mock-data.js 的 ROBOT_NAMES、ROBOT_SKINS 一起改）
+    function validUser(data) {
+      return data.keys().hasOnly(['studentCode', 'classId', 'robotName', 'robotSkin'])
+        && data.keys().hasAll(['studentCode', 'classId', 'robotName', 'robotSkin'])
+        && data.studentCode == studentCode()
+        && data.classId == studentCode()[0:3]
+        && data.robotName in ['閃電號', '火箭號', '星光號', '鋼鐵號', '旋風號', '彩虹號']
+        && data.robotSkin in ['blue', 'red', 'green'];
+    }
+
+    // 使用者：只能讀寫自己的資料，不能刪除
+    match /users/{uid} {
+      allow get: if isSelf(uid);
+      allow create, update: if isSelf(uid) && validUser(request.resource.data);
+      allow list, delete: if false;
+    }
+
+    // 題庫：只能讀自己的題目；新增、修改、刪除只能由後端進行
+    match /questions/{questionId} {
+      allow get: if isStudentAccount() && resource.data.ownerUid == request.auth.uid;
+      allow list: if isStudentAccount()
+        && resource.data.ownerUid == request.auth.uid
+        && request.query.limit <= 50;
+      allow write: if false;
+    }
+
+    // 答案、題目草稿、AI 用量：前端完全不能讀寫
+    match /answers/{questionId} {
+      allow read, write: if false;
+    }
+    match /drafts/{draftId} {
+      allow read, write: if false;
+    }
+    match /usage/{usageId} {
+      allow read, write: if false;
+    }
+
+    // 其他沒有列出的集合一律拒絕（規則沒有允許的，Firestore 預設就是拒絕，這裡寫出來比較清楚）
+    match /{document=**} {
+      allow read, write: if false;
+    }
+  }
+}
