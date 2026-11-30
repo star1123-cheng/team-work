@@ -1,7 +1,15 @@
 // 呼叫 Gemini 的共用函式（負責人：張○誠）
 // 用 Node.js 內建的 fetch 直接呼叫 Gemini REST API，不需要安裝 Gemini 套件。
 // 金鑰從環境變數 GEMINI_API_KEY 讀取，其他人不用自己處理金鑰。
-// 模型可用環境變數 GEMINI_MODEL 更換，沒有設定時用 DEFAULT_MODEL。
+//
+// 模型順序（全班共用同一把金鑰的免費額度，所以平常都用次數多的輕量模型）：
+//   1. 預設模型 gemini-3.5-flash-lite（免費約 500 次／天）：讀圖、引導對話、笨笨機器人都用它。
+//   2. 備援模型 gemini-3.1-flash-lite：預設模型回 429（額度用完）、503（忙碌）、
+//      500 或 404（模型被停用）時自動改用。每個模型的額度分開計算。
+//   3. 加強模型 gemini-3.8-flash（免費約 20 次／天）：只有呼叫時寫 strong: true 才會先用它，
+//      例如審題時「AI 的算式和答案對不上」要重試的那一次；它用完時會自動退回 1、2。
+//   三者都可以用環境變數 GEMINI_MODEL、GEMINI_FALLBACK_MODELS（逗號分隔，寫 none 代表不用備援）、
+//   GEMINI_MODEL_STRONG 更換，不必改程式。學生不能選模型，模型只在後端決定。
 //
 // 使用範例：
 //   import { generate, loadPrompt, imageFromDataUrl } from './_lib/gemini.js';
@@ -17,7 +25,10 @@
 //     json: true,
 //   });
 //
-//   // 3. 多輪對話（引導機器人）
+//   // 3. 需要比較聰明的模型時（次數很少，只在重試或困難的情況使用）
+//   const retry = await generate({ system, prompt, json: true, schema, strong: true });
+//
+//   // 4. 多輪對話（引導機器人）
 //   const reply = await generate({
 //     system,
 //     history: [{ role: 'user', text: '我不會' }, { role: 'model', text: '我們先看題目…' }],
@@ -32,13 +43,53 @@
 import { readFile } from 'node:fs/promises';
 import { HttpError } from './http.js';
 
-export const DEFAULT_MODEL = 'gemini-3.5-flash';
+export const DEFAULT_MODEL = 'gemini-3.5-flash-lite';
+export const DEFAULT_FALLBACK_MODELS = Object.freeze(['gemini-3.1-flash-lite']);
+export const DEFAULT_STRONG_MODEL = 'gemini-3.8-flash';
 const API_BASE = 'https://generativelanguage.googleapis.com/v1beta/models';
 const ALLOWED_IMAGE_TYPES = new Set(['image/jpeg', 'image/png', 'image/webp']);
+// 模型名稱只能有小寫英文、數字、點與減號，避免環境變數寫錯時被拿去組出奇怪的網址
+const MODEL_NAME = /^[a-z0-9][a-z0-9.-]{0,63}$/;
+// 這些狀態碼代表「換一個模型可能就會成功」；400、403 是請求或金鑰的問題，換模型也沒用
+const TRY_NEXT_MODEL = new Set([404, 429, 500, 503]);
 
-/** 目前使用的模型名稱 */
+function modelFromEnv(name, fallback) {
+  const value = process.env[name]?.trim();
+  if (!value) return fallback;
+  if (MODEL_NAME.test(value)) return value;
+  console.warn(`[gemini] 環境變數 ${name} 的模型名稱格式不正確，改用預設值`);
+  return fallback;
+}
+
+/** 預設模型名稱 */
 export function currentModel() {
-  return process.env.GEMINI_MODEL?.trim() || DEFAULT_MODEL;
+  return modelFromEnv('GEMINI_MODEL', DEFAULT_MODEL);
+}
+
+/** 備援模型清單（依序嘗試） */
+export function fallbackModels() {
+  const raw = process.env.GEMINI_FALLBACK_MODELS?.trim();
+  if (!raw) return [...DEFAULT_FALLBACK_MODELS];
+  if (raw.toLowerCase() === 'none') return [];
+  return raw
+    .split(',')
+    .map((name) => name.trim())
+    .filter((name) => {
+      const ok = MODEL_NAME.test(name);
+      if (!ok && name) console.warn('[gemini] GEMINI_FALLBACK_MODELS 裡有格式不正確的模型名稱，已略過');
+      return ok;
+    });
+}
+
+/** 加強模型名稱 */
+export function strongModel() {
+  return modelFromEnv('GEMINI_MODEL_STRONG', DEFAULT_STRONG_MODEL);
+}
+
+/** 這一次呼叫要依序嘗試的模型（去掉重複） */
+export function modelChain({ strong = false } = {}) {
+  const chain = [...(strong ? [strongModel()] : []), currentModel(), ...fallbackModels()];
+  return [...new Set(chain)];
 }
 
 /**
@@ -51,7 +102,8 @@ export function currentModel() {
  * @param {boolean} [options.json]    true 時要求回傳 JSON，並自動轉成物件
  * @param {object} [options.schema]   JSON 的格式（JSON Schema），給了會更穩定
  * @param {number} [options.temperature]  隨機程度，不給就用模型預設值
- * @param {number} [options.timeoutMs]    逾時毫秒數，預設 30 秒
+ * @param {number} [options.timeoutMs]    逾時毫秒數，預設 30 秒（包含換備援模型的時間）
+ * @param {boolean} [options.strong]      true 時先用加強模型（次數很少，只在重試或困難情況使用）
  * @returns {Promise<string|object>} json 為 true 時回傳物件，否則回傳文字
  */
 export async function generate({
@@ -63,6 +115,7 @@ export async function generate({
   schema,
   temperature,
   timeoutMs = 30_000,
+  strong = false,
 } = {}) {
   const apiKey = process.env.GEMINI_API_KEY;
   if (!apiKey) throw new Error('沒有設定 GEMINI_API_KEY');
@@ -85,23 +138,36 @@ export async function generate({
   const body = { contents, generationConfig };
   if (system) body.systemInstruction = { parts: [{ text: String(system) }] };
 
-  let res;
-  try {
-    res = await fetch(`${API_BASE}/${encodeURIComponent(currentModel())}:generateContent`, {
-      method: 'POST',
-      headers: { 'Content-Type': 'application/json', 'x-goog-api-key': apiKey },
-      body: JSON.stringify(body),
-      signal: AbortSignal.timeout(timeoutMs),
-    });
-  } catch (err) {
-    console.error('[gemini] 連線失敗：', err?.name);
-    throw new HttpError(504, 'AI 想太久了，請再試一次');
-  }
+  // 所有模型共用同一個逾時，換備援模型不會讓學生等得更久
+  const signal = AbortSignal.timeout(timeoutMs);
+  const payload = JSON.stringify(body);
+  const models = modelChain({ strong });
 
-  if (!res.ok) {
-    // 只記錄狀態碼，不記錄回應內容（避免把請求內容寫進記錄檔）
-    console.error('[gemini] API 錯誤，狀態碼：', res.status);
-    if (res.status === 429) throw new HttpError(503, '大家同時在用 AI，請等一下再試');
+  let res;
+  for (const [index, model] of models.entries()) {
+    try {
+      res = await fetch(`${API_BASE}/${encodeURIComponent(model)}:generateContent`, {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json', 'x-goog-api-key': apiKey },
+        body: payload,
+        signal,
+      });
+    } catch (err) {
+      console.error('[gemini] 連線失敗：', err?.name);
+      throw new HttpError(504, 'AI 想太久了，請再試一次');
+    }
+    if (res.ok) break;
+
+    // 只記錄模型名稱與狀態碼，不記錄回應內容（避免把請求內容寫進記錄檔）
+    const nextModel = models[index + 1];
+    if (TRY_NEXT_MODEL.has(res.status) && nextModel) {
+      console.warn(`[gemini] ${model} 回應 ${res.status}，改用 ${nextModel}`);
+      await res.body?.cancel().catch(() => {}); // 丟掉這次的回應內容，釋放連線
+      continue;
+    }
+    console.error(`[gemini] ${model} API 錯誤，狀態碼：`, res.status);
+    // 429 額度用完、503 忙碌：等一下通常就會好
+    if (res.status === 429 || res.status === 503) throw new HttpError(503, '大家同時在用 AI，請等一下再試');
     throw new HttpError(502, 'AI 暫時無法回應，請稍後再試');
   }
 

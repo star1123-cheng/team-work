@@ -4,7 +4,7 @@
 
 import { createHandler, json } from './_lib/http.js';
 import { FAKE_DB, normalizePrivateKey } from './_lib/firebase.js';
-import { currentModel } from './_lib/gemini.js';
+import { modelChain, strongModel } from './_lib/gemini.js';
 
 const REQUIRED = [
   'GEMINI_API_KEY',
@@ -38,7 +38,9 @@ export default createHandler(
       fakeDb: FAKE_DB,
       env,
       checks,
-      geminiModel: currentModel(),
+      // 平常依序嘗試的模型（第一個是預設模型，後面是備援），以及加強模型
+      geminiModels: modelChain(),
+      geminiStrongModel: strongModel(),
       runtime: {
         node: process.version,
         region: process.env.VERCEL_REGION ?? 'local',
