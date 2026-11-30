@@ -1,0 +1,122 @@
+[
+  {
+    "questionId": "cpu_01",
+    "text": "每瓶果汁有 0.6 公升，買 4 瓶一共有幾公升？",
+    "grade": 5,
+    "unit": "小數乘法",
+    "difficulty": 1,
+    "answer": "2.4"
+  },
+  {
+    "questionId": "cpu_02",
+    "text": "小明上午看了 1/4 本故事書，下午又看了 1/2 本，今天一共看了幾本故事書？",
+    "grade": 5,
+    "unit": "異分母分數加法",
+    "difficulty": 1,
+    "answer": "3/4"
+  },
+  {
+    "questionId": "cpu_03",
+    "text": "一本筆記本賣 35 元，一支原子筆賣 15 元，各買 4 個一共要付幾元？",
+    "grade": 5,
+    "unit": "整數四則運算",
+    "difficulty": 1,
+    "answer": "200"
+  },
+  {
+    "questionId": "cpu_04",
+    "text": "一輛汽車 3 小時行駛了 180 公里，這輛汽車的時速是多少公里？",
+    "grade": 6,
+    "unit": "速率",
+    "difficulty": 1,
+    "answer": "60"
+  },
+  {
+    "questionId": "cpu_05",
+    "text": "一個直徑是 10 公分的圓，圓周長大約是多少公分？（圓周率以 3.14 計算）",
+    "grade": 6,
+    "unit": "圓周長",
+    "difficulty": 1,
+    "answer": "31.4"
+  },
+  {
+    "questionId": "cpu_06",
+    "text": "一條彩帶長 5/6 公尺，包裝禮物用掉 1/4 公尺，還剩下幾公尺？",
+    "grade": 5,
+    "unit": "異分母分數減法",
+    "difficulty": 2,
+    "answer": "7/12"
+  },
+  {
+    "questionId": "cpu_07",
+    "text": "一件定價 600 元的運動服，週年慶打 8 折出售（按定價的 80% 賣出），售價是多少元？",
+    "grade": 5,
+    "unit": "百分率",
+    "difficulty": 2,
+    "answer": "480"
+  },
+  {
+    "questionId": "cpu_08",
+    "text": "一個三角形的底是 12 公分，高是 7.5 公分，這個三角形的面積是多少平方公分？",
+    "grade": 5,
+    "unit": "平面圖形面積",
+    "difficulty": 2,
+    "answer": "45"
+  },
+  {
+    "questionId": "cpu_09",
+    "text": "把 3/4 公升的紅茶平分倒進 6 個杯子，每個杯子裡有幾公升紅茶？",
+    "grade": 6,
+    "unit": "分數除法",
+    "difficulty": 2,
+    "answer": "1/8"
+  },
+  {
+    "questionId": "cpu_10",
+    "text": "一袋 2.5 公斤的米賣 135 元，平均每公斤的米是多少元？",
+    "grade": 6,
+    "unit": "小數除法",
+    "difficulty": 2,
+    "answer": "54"
+  },
+  {
+    "questionId": "cpu_11",
+    "text": "一桶水原本有 2 1/2 公升，先倒出 3/4 公升澆花，再倒入 1/2 公升，現在桶裡有幾公升的水？",
+    "grade": 5,
+    "unit": "分數加減混合",
+    "difficulty": 3,
+    "answer": "2 1/4"
+  },
+  {
+    "questionId": "cpu_12",
+    "text": "一塊面積是 5 1/4 平方公尺的長方形花圃，長是 3 1/2 公尺，寬是多少公尺？",
+    "grade": 6,
+    "unit": "分數除法",
+    "difficulty": 3,
+    "answer": "1 1/2"
+  },
+  {
+    "questionId": "cpu_13",
+    "text": "一個半徑 10 公分、圓心角 90 度的扇形，面積大約是多少平方公分？（圓周率以 3.14 計算）",
+    "grade": 6,
+    "unit": "扇形面積",
+    "difficulty": 3,
+    "answer": "78.5"
+  },
+  {
+    "questionId": "cpu_14",
+    "text": "一條長 450 公尺的步道一側要種樹，頭尾兩端都要種，一共種了 16 棵，相鄰兩棵樹之間的距離是多少公尺？",
+    "grade": 6,
+    "unit": "植樹問題",
+    "difficulty": 3,
+    "answer": "30"
+  },
+  {
+    "questionId": "cpu_15",
+    "text": "小華騎腳踏車的分速是 240 公尺，從家裡騎到圖書館花了 15 分鐘，回程改用分速 180 公尺騎回家，回程要花幾分鐘？",
+    "grade": 6,
+    "unit": "速率",
+    "difficulty": 3,
+    "answer": "20"
+  }
+]
