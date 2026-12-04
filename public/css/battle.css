@@ -1,0 +1,334 @@
+.in-arena {
+  background:
+    linear-gradient(transparent 54%, var(--neon-night)) center clamp(2.5rem, 6vw, 6rem) / max(100%, 54rem) max(56.3vw, 30.4rem) no-repeat,
+    linear-gradient(0deg, var(--neon-night), transparent 68%),
+    linear-gradient(105deg, var(--neon-wash), transparent 48%, var(--neon-dim)),
+    url("/assets/teachbot-art/arena-neon.webp") center clamp(2.5rem, 6vw, 6rem) / max(100%, 54rem) auto no-repeat,
+    var(--neon-night);
+}
+.in-arena .page { padding-top: clamp(var(--space-4), 2.2vw, var(--space-8)); }
+.battle-top { margin-bottom: var(--space-4); flex-wrap: wrap; }
+.battle-controls { display: flex; flex-wrap: wrap; align-items: center; gap: var(--space-2); }
+.battle-effect-setting { display: flex; align-items: center; gap: var(--space-2); color: var(--muted); font-size: .88rem; font-weight: 800; }
+.battle-effect-setting .input { width: auto; min-height: var(--touch); }
+#battle-motion-note:not(.visually-hidden) { color: var(--muted); font-size: .9rem; margin-bottom: var(--space-2); }
+.battle-top h1 { font-size: clamp(1.6rem, 3.7vw, 2.7rem); text-shadow: 0 3px var(--neon-violet-deep), var(--text-shadow); }
+.preview-tag {
+  padding: var(--space-2) var(--space-3);
+  color: var(--neon-lime);
+  background: var(--neon-glass);
+  border: 1px solid var(--console-edge);
+  border-radius: var(--radius-sm);
+  font-size: .9rem;
+  font-weight: 800;
+}
+.battle-hud {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) minmax(9rem, .42fr) minmax(0, 1fr);
+  align-items: center;
+  gap: clamp(var(--space-2), 2vw, var(--space-6));
+}
+.hud-player { --hud-accent: var(--accent-cyan); --health-light: var(--arena-player-light); --health-base: var(--arena-player-base); }
+.hud-computer { --hud-accent: var(--card-red-light); --health-light: var(--card-red-light); --health-base: var(--red-edge); }
+.fighter-hud {
+  padding: var(--space-3) clamp(var(--space-3), 1.7vw, var(--space-5));
+  min-width: 0;
+  border: 1px solid var(--console-edge);
+  border-radius: var(--space-1) var(--radius) var(--space-1) var(--radius);
+  background: linear-gradient(155deg, var(--terminal-highlight), var(--terminal-surface) 58%);
+  box-shadow: var(--steel-rim);
+}
+.battle-view[data-attacker="player"] .hud-player,
+.battle-view[data-attacker="computer"] .hud-computer { border-color: var(--hud-accent); }
+.battle-view .fighter-hud[data-low="true"] { border-color: var(--red); box-shadow: inset 0 0 0 1px var(--red); }
+.fighter-hud[data-low="true"] .health-value { color: var(--error-text); }
+.hud-identity { display: flex; align-items: baseline; flex-wrap: wrap; gap: var(--space-1) var(--space-3); }
+.hud-identity > span:first-child { color: var(--hud-accent); font-size: .85rem; font-weight: 850; }
+.hud-identity strong { font-size: clamp(1rem, 1.65vw, 1.38rem); overflow-wrap: anywhere; }
+.health-value { margin-inline-start: auto; color: var(--health-light); white-space: nowrap; font-weight: 920; font-variant-numeric: tabular-nums; }
+.health { display: grid; grid-template-columns: repeat(5, minmax(0, 1fr)); gap: var(--space-1); margin-top: var(--space-2); }
+.health-segment {
+  position: relative;
+  height: .83rem;
+  border: 1px solid var(--console-edge);
+  border-radius: var(--space-1);
+  background: var(--neon-night);
+  overflow: hidden;
+}
+.health-segment::after {
+  content: "";
+  position: absolute;
+  inset: 0;
+  background: linear-gradient(180deg, var(--health-light), var(--health-base));
+  opacity: 0;
+  transform: scaleX(.1);
+  transform-origin: left;
+  transition: opacity 320ms ease-out, transform 320ms ease-out;
+}
+.health-segment[data-full="true"]::after { opacity: 1; transform: scaleX(1); }
+.battle-meta {
+  display: grid;
+  justify-items: center;
+  gap: var(--space-1);
+  padding: var(--space-2);
+  text-align: center;
+  background: linear-gradient(150deg, var(--terminal-highlight), var(--terminal-surface));
+  border-block: 1px solid var(--accent-purple);
+}
+.battle-meta strong { color: var(--text); font-size: 1.08rem; }
+.battle-phase { color: var(--accent-purple); font-size: .9rem; font-weight: 850; }
+.battle-clock { min-width: 4.7rem; color: var(--neon-lime); font-weight: 920; font-variant-numeric: tabular-nums; }
+
+.battle-grid {
+  --stage-height: clamp(14rem, 35vh, 24rem);
+  position: relative;
+  isolation: isolate;
+  height: var(--stage-height);
+  overflow: clip;
+}
+.battle-camera {
+  position: absolute;
+  inset: 0;
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) minmax(0, 1fr);
+  align-items: end;
+  padding-block: var(--space-3) var(--space-4);
+}
+.battle-view[data-phase="answer"] .battle-grid { --stage-height: clamp(12rem, 30vh, 20rem); }
+.fighter {
+  position: relative;
+  display: grid;
+  justify-items: center;
+  align-items: end;
+  height: 100%;
+  min-width: 0;
+  margin: 0;
+}
+.fighter::before, .fighter::after {
+  content: "";
+  position: absolute;
+  bottom: 0;
+  left: 50%;
+  translate: -50% 0;
+  width: min(55%, 20rem);
+  height: 14%;
+  border-radius: 50%;
+}
+.fighter::before {
+  background: radial-gradient(ellipse, var(--neon-shadow) 22%, transparent 72%);
+  scale: 1 .72;
+  animation: arena-shadow var(--motion-idle) ease-in-out infinite;
+}
+.fighter::after { z-index: -1; border: 1px solid var(--fighter-aura); box-shadow: inset 0 0 .8rem var(--fighter-aura); opacity: .65; animation: arena-aura var(--motion-idle) ease-in-out infinite; }
+.fighter-player { --fighter-aura: var(--arena-player-halo); }
+.fighter-computer { --fighter-aura: var(--arena-computer-halo); }
+.fighter-computer::before, .fighter-computer::after { animation-delay: -1.7s; }
+.fighter-spark {
+  position: absolute;
+  z-index: 1;
+  left: 37%;
+  bottom: 19%;
+  width: .25rem;
+  aspect-ratio: 1;
+  border-radius: 50%;
+  background: var(--fighter-aura);
+  box-shadow: 0 0 .55rem var(--fighter-aura);
+  animation: arena-idle-spark 3.8s ease-in-out infinite;
+  pointer-events: none;
+}
+.fighter-computer .fighter-spark { left: 63%; animation-delay: -1.5s; }
+.fighter-rig { display: grid; place-items: end center; position: relative; width: 100%; height: calc(var(--stage-height) - var(--space-6)); }
+.fighter-art {
+  width: 100%;
+  height: 100%;
+  min-height: 0;
+  object-fit: contain;
+  object-position: center bottom;
+  animation: robot-breath var(--motion-idle) ease-in-out infinite;
+  transform-origin: center 92%;
+}
+.fighter-computer .fighter-art { scale: -1 1; animation-delay: -1.7s; }
+.battle-effects { position: absolute; inset: 0; z-index: 2; overflow: hidden; pointer-events: none; }
+.arena-effect { position: absolute; width: min(41%, 22rem); height: auto; translate: -50% -50%; pointer-events: none; }
+.effect-lightning { scale: var(--direction, 1) 1; z-index: 2; }
+.effect-impact, .effect-shield { z-index: 1; }
+.effect-correct { width: min(31%, 17rem); z-index: 2; }
+.effect-orb {
+  width: clamp(1.15rem, 4.4vw, 3.3rem);
+  aspect-ratio: 1;
+  border-radius: 50%;
+  background: radial-gradient(circle at 43% 40%, var(--text), var(--arena-ember-core) 38%, var(--red) 72%, transparent 75%);
+  box-shadow: 0 0 1.4rem var(--arena-ember-glow);
+  z-index: 2;
+}
+.effect-ring {
+  width: clamp(3.5rem, 17vw, 12rem);
+  aspect-ratio: 1;
+  border: 3px solid var(--effect-color);
+  border-radius: 50%;
+  box-shadow: inset 0 0 1rem var(--effect-color);
+}
+.effect-electric { --effect-color: var(--arena-electric-core); }
+.effect-ember { --effect-color: var(--arena-ember-core); }
+.effect-shield-glow { --effect-color: var(--arena-shield-glow); }
+.effect-quiet { --effect-color: var(--neon-violet-deep); }
+.effect-charge {
+  width: clamp(5rem, 25vw, 18rem);
+  aspect-ratio: 1;
+  background: radial-gradient(circle, transparent 32%, var(--arena-electric-glow) 53%, transparent 70%);
+}
+.charge-impact { background: radial-gradient(circle, transparent 32%, var(--arena-ember-glow) 53%, transparent 70%); }
+.effect-shade {
+  width: 130%;
+  height: 115%;
+  background: radial-gradient(ellipse, transparent 12%, var(--arena-shade) 70%);
+}
+.effect-speed {
+  width: clamp(3rem, 14vw, 9rem);
+  height: 2px;
+  border-radius: var(--radius-pill);
+  background: linear-gradient(90deg, transparent, var(--arena-fleck));
+  scale: var(--direction, 1) 1;
+}
+.effect-particle {
+  width: .44rem;
+  aspect-ratio: 1;
+  rotate: 45deg;
+  background: var(--arena-fleck);
+  border-radius: 1px;
+  z-index: 3;
+}
+.effect-particle.particle-ember, .effect-particle.particle-star { background: var(--arena-ember-core); }
+.effect-particle.particle-star { clip-path: polygon(50% 0, 61% 37%, 100% 50%, 61% 63%, 50% 100%, 39% 63%, 0 50%, 39% 37%); width: .7rem; }
+.battle-cue {
+  position: absolute;
+  z-index: 3;
+  top: var(--space-3);
+  left: 50%;
+  translate: -50% 0;
+  width: max-content;
+  max-width: calc(100% - var(--space-6));
+  padding: var(--space-2) var(--space-5);
+  color: var(--arena-electric-core);
+  background: linear-gradient(100deg, var(--terminal-highlight), var(--terminal-surface));
+  border-block: 1px solid var(--accent-purple);
+  clip-path: polygon(10px 0, 100% 0, 100% calc(100% - 10px), calc(100% - 10px) 100%, 0 100%, 0 10px);
+  pointer-events: none;
+  text-align: center;
+  font-weight: 900;
+}
+.battle-grid[data-playing] .fighter-art { animation-play-state: paused; }
+.battle-grid:not([data-effect-mode="full"]) .fighter-art,
+.battle-grid:not([data-effect-mode="full"]) .fighter::before,
+.battle-grid:not([data-effect-mode="full"]) .fighter::after { animation: none; }
+.battle-grid:not([data-effect-mode="full"]) .fighter-spark { display: none; }
+@keyframes arena-shadow { 50% { scale: .94 .62; opacity: .72; } }
+@keyframes arena-aura { 50% { opacity: .38; } }
+@keyframes arena-idle-spark { 0%, 100% { transform: translateY(0); opacity: .12; } 52% { transform: translateY(-13px); opacity: .72; } }
+
+.battle-command { position: relative; z-index: 3; }
+.battle-orders {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: var(--space-3);
+  min-height: var(--touch);
+  padding: var(--space-2) var(--space-4);
+  border-top: 2px solid var(--accent-purple);
+  background: linear-gradient(100deg, var(--terminal-highlight), var(--terminal-surface) 72%);
+}
+.battle-action { color: var(--text); font-weight: 780; line-height: 1.45; }
+.battle-order-buttons { display: flex; gap: var(--space-2); }
+.battle-order-buttons:has(> :not([hidden])) { margin-left: auto; }
+.battle-center { max-width: 67rem; margin: var(--space-3) auto 0; padding: var(--space-4) var(--space-5); border-color: var(--accent-purple); }
+.battle-center h2, .battle-skills h2 { font-size: clamp(1.15rem, 1.7vw, 1.35rem); margin-bottom: var(--space-2); }
+.battle-question { line-height: 1.48; font-size: clamp(1.05rem, 1.7vw, 1.34rem); font-weight: 800; overflow-wrap: anywhere; white-space: pre-wrap; }
+.answer-form { display: grid; gap: var(--space-3); grid-template-columns: minmax(0, 1fr) auto; align-items: end; margin-top: var(--space-2); }
+.answer-form .field { margin: 0; }
+.answer-form input { min-height: var(--touch); margin-top: var(--space-1); }
+.battle-skills { margin-top: var(--space-3); padding: var(--space-3) var(--space-4) var(--space-4); background: var(--neon-glass); }
+.skill-grid { display: grid; grid-template-columns: repeat(6, minmax(0, 1fr)); gap: var(--space-3); }
+.battle-skill, .battle-skill-detail { --skill-edge: var(--accent-cyan); --skill-face: var(--tint-cyan); }
+.battle-view [data-difficulty="2"] { --skill-edge: var(--accent-purple); --skill-face: var(--tint-purple); }
+.battle-view [data-difficulty="3"] { --skill-edge: var(--accent-gold); --skill-face: var(--tint-gold); }
+.battle-skill {
+  display: grid;
+  grid-template-rows: 1fr auto auto;
+  min-width: 0;
+  row-gap: var(--space-2);
+  padding: var(--space-3);
+  border: 1px solid var(--skill-edge);
+  border-radius: var(--space-1) var(--radius) var(--space-1) var(--radius);
+  background: radial-gradient(ellipse at 5% 3%, var(--skill-face), transparent 80%), var(--terminal-surface);
+  box-shadow: inset 0 2px var(--light-edge), 0 4px var(--neon-shadow);
+  transition: transform var(--fast) ease, border-color var(--fast) ease;
+}
+.battle-skill-face { display: grid; grid-template-rows: auto minmax(2.9rem, 1fr) auto; gap: var(--space-2); min-width: 0; }
+.battle-skill .skill-card-header { gap: var(--space-2); }
+.battle-skill .skill-unit-mark { width: 2.25rem; font-size: 1.06rem; }
+.battle-skill .skill-unit { font-size: .98rem; }
+.battle-skill .skill-question {
+  display: -webkit-box;
+  -webkit-box-orient: vertical;
+  -webkit-line-clamp: 2;
+  overflow: hidden;
+  align-self: start;
+  font-size: .92rem;
+}
+.battle-skill-status { color: var(--neon-lime); font-size: .86rem; font-weight: 850; }
+.battle-skill[data-used="true"] { border-color: var(--console-edge); background: var(--neon-panel); }
+.battle-skill[data-used="true"] :is(.battle-skill-face, .battle-skill-status) { opacity: .73; }
+.battle-skill[data-selected="true"] { border-color: var(--skill-edge); box-shadow: inset 0 2px var(--skill-edge), 0 4px var(--neon-shadow); }
+.battle-skill[data-selected="true"] .battle-skill-status { opacity: 1; color: var(--skill-edge); }
+.battle-skill-actions { display: flex; flex-wrap: wrap; gap: var(--space-2); }
+.battle-skill-actions .button { padding-inline: var(--space-2); flex: 1; }
+.battle-skill:focus-within { border-color: var(--neon-focus); }
+.battle-skill-detail { width: min(40rem, calc(100% - var(--space-6))); border-color: var(--skill-edge); }
+.battle-skill-detail [data-battle-skill-detail] { display: grid; gap: var(--space-4); }
+.preview-tools { margin-top: var(--space-3); color: var(--muted); }
+.preview-tools summary { cursor: pointer; min-height: var(--touch); display: list-item; align-content: center; }
+.preview-tools .dialog-actions { justify-content: start; }
+.battle-view[data-phase="perform"] .preview-tools,
+.battle-view[data-phase="resolved"]:has(.battle-grid[data-playing]) .preview-tools { display: none; }
+@media (hover: hover) {
+  .battle-skill:not([data-used="true"]):hover { transform: translateY(-3px); }
+}
+@media (max-width: 1220px) {
+  .skill-grid { grid-template-columns: repeat(3, minmax(0, 1fr)); }
+}
+@media (max-width: 1220px) and (orientation: landscape) {
+  .battle-grid { --stage-height: clamp(11rem, 29vh, 19rem); }
+  .battle-top { margin-bottom: var(--space-3); }
+  .battle-skills { margin-top: var(--space-2); }
+  .battle-skill { padding: var(--space-2); }
+  .battle-skill, .battle-skill-face { row-gap: var(--space-1); }
+}
+@media (max-width: 820px) {
+  .skill-grid { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+}
+@media (min-width: 701px) and (max-width: 900px) and (orientation: portrait) {
+  .battle-grid { --stage-height: clamp(14rem, 39vw, 19rem); }
+}
+@media (max-width: 700px) {
+  .battle-top { margin-bottom: var(--space-3); }
+  .battle-hud { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+  .battle-meta { grid-row: 2; grid-column: 1 / -1; display: flex; justify-content: space-around; }
+  .fighter-hud { padding: var(--space-2); }
+  .hud-identity { gap: var(--space-1) var(--space-2); }
+  .hud-identity > span:first-child { flex-basis: 100%; }
+  .battle-grid { --stage-height: clamp(11rem, 55vw, 18rem); }
+  .battle-view[data-phase="answer"] .battle-grid { --stage-height: clamp(10rem, 45vw, 14rem); }
+  .battle-skills { padding-inline: var(--space-2); }
+  .battle-center { padding: var(--space-4); }
+}
+@media (max-width: 480px) {
+  .answer-form { grid-template-columns: minmax(0, 1fr); }
+  .battle-skill { padding: var(--space-2); }
+  .skill-grid { gap: var(--space-2); }
+}
+@media (prefers-reduced-motion: reduce) {
+  .fighter-art, .fighter::before, .fighter::after, .fighter-spark { animation: none; }
+  .health-segment::after, .battle-skill { transition: none; }
+  .battle-skill:not([data-used="true"]):hover { transform: none; }
+}

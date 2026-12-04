@@ -1,0 +1,16 @@
+<svg xmlns="http://www.w3.org/2000/svg">
+  <defs>
+    <symbol id="spark" viewBox="0 0 24 24"><path d="m13 2-8 12h6l-1 8 9-12h-6z"/></symbol>
+    <symbol id="camera" viewBox="0 0 24 24"><path d="M3 7h4l2-3h6l2 3h4v13H3z"/><circle cx="12" cy="13" r="4"/></symbol>
+    <symbol id="book" viewBox="0 0 24 24"><path d="M12 6v15M12 6c-3-3-6-3-10-2v14c4-1 7-1 10 3 3-4 6-4 10-3V4c-4-1-7-1-10 2z"/></symbol>
+    <symbol id="battle" viewBox="0 0 24 24"><path d="m3 3 5 1 12 13-3 3L4 8zM15 19l4-4m0 4 3 3M21 3l-5 1-5 5m-2 2-5 6 3 3 5-5M5 19l-3 3"/></symbol>
+    <symbol id="robot" viewBox="0 0 24 24"><rect x="4" y="7" width="16" height="13" rx="4"/><path d="M12 7V3m-2 0h4M1 12v4m22-4v4m-14-3v2m6-2v2"/></symbol>
+    <symbol id="arrow" viewBox="0 0 24 24"><path d="m9 5 7 7-7 7"/></symbol>
+    <symbol id="lock" viewBox="0 0 24 24"><rect x="5" y="10" width="14" height="11" rx="2"/><path d="M8 10V7a4 4 0 0 1 8 0v3m-4 4v3"/></symbol>
+    <symbol id="exit" viewBox="0 0 24 24"><path d="M10 4H4v16h6m-1-8h12m-4-4 4 4-4 4"/></symbol>
+    <symbol id="badge" viewBox="0 0 24 24"><path d="m12 2 3 6 7 1-5 5 1 7-6-3-6 3 1-7-5-5 7-1z"/></symbol>
+    <symbol id="speaker" viewBox="0 0 24 24"><path d="M3 9h4l5-4v14l-5-4H3zM16 9a4 4 0 0 1 0 6m2.5-8.5a7.7 7.7 0 0 1 0 11"/></symbol>
+    <symbol id="speaker-off" viewBox="0 0 24 24"><path d="M3 9h4l5-4v14l-5-4H3zM16 9l5 6m0-6-5 6"/></symbol>
+    <symbol id="audio-sliders" viewBox="0 0 24 24"><path d="M5 4v16m7-16v16m7-16v16M2 9h6m1 6h6m1-8h6"/></symbol>
+  </defs>
+</svg>

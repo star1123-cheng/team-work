@@ -1,0 +1,453 @@
+body {
+  background:
+    linear-gradient(180deg, var(--neon-wash), var(--neon-dim) 64%, var(--neon-night)),
+    url("/assets/teachbot-art/hangar-neon.webp") center top / 100% auto no-repeat,
+    var(--neon-night);
+}
+:focus-visible { outline-color: var(--neon-focus); }
+.view { animation-duration: var(--motion-enter); }
+.topbar {
+  background: linear-gradient(150deg, var(--neon-panel-light), var(--neon-night));
+  border-color: var(--neon-border);
+}
+.topbar-inner { padding-block: var(--space-1); min-height: 4.35rem; }
+body:has(#login-view:not([hidden])) .topbar { display: none; }
+.brand-logo { display: block; width: clamp(7.6rem, 12vw, 10rem); height: auto; }
+.info-chip { background: var(--neon-glass); border-color: var(--neon-border); }
+.learned-chip .icon { color: var(--neon-lime); }
+.game-card {
+  background: linear-gradient(150deg, var(--neon-panel-light), var(--neon-panel));
+  border-color: var(--neon-border);
+  box-shadow: var(--steel-rim);
+}
+.button-secondary { --button-face: var(--neon-panel-light); --button-edge: var(--neon-border); }
+.button-primary {
+  --button-face: var(--neon-gold);
+  --button-edge: var(--yellow-edge);
+  background: linear-gradient(175deg, var(--text), var(--neon-gold) 23%, var(--yellow) 59%, var(--card-gold));
+}
+.input { border-color: var(--neon-border); background: var(--neon-night); }
+.game-logo img { display: block; width: min(100%, 29rem); height: auto; }
+.login-hero .tagline { margin-top: var(--space-1); }
+.login-layout { gap: clamp(var(--space-5), 3.4vw, var(--space-12)); }
+.page { padding-block: clamp(var(--space-5), 3vw, var(--space-10)); }
+.login-card {
+  border: 2px solid var(--neon-steel);
+  background: linear-gradient(150deg, var(--neon-panel-light), var(--neon-glass));
+  box-shadow: var(--steel-rim), 0 0 1.1rem var(--neon-glow);
+}
+.login-card::before { border-color: var(--neon-lime); }
+.login-card::after { border-color: var(--neon-violet); }
+.enter-button { border-color: var(--neon-gold); box-shadow: 0 5px 0 var(--yellow-edge), 0 0 .9rem var(--neon-glow); }
+.hangar-heading h1 { color: var(--text); }
+.hangar-heading .greeting { color: var(--neon-lime); }
+.hangar-heading p { line-height: 1.45; }
+.robot-stage, .login-hero .robot-stage {
+  --stage-size: min(100%, 31rem);
+  width: var(--stage-size);
+  padding-bottom: 11%;
+}
+.robot-touch, .hangar .robot-touch, .login-hero .robot-touch { width: min(62%, 19rem); min-height: var(--touch); }
+.robot-touch .robot { animation-duration: var(--motion-idle); }
+.stage-platform { width: min(100%, 31rem); bottom: -12%; }
+.robot-stage::after {
+  inset: 7% 5% 10%;
+  background: radial-gradient(ellipse at 50% 62%, var(--neon-energy), transparent 68%);
+}
+.robot-touch + .robot-reply { border-color: var(--neon-violet); }
+.robot-touch[data-greeting] .robot { filter: drop-shadow(0 0 1.1rem var(--neon-energy)); }
+.robot-controls { position: relative; z-index: 1; margin-top: var(--space-3); }
+.robot-name { color: var(--neon-lime); background: var(--neon-glass); border-color: var(--neon-border); }
+.stage-particle { background: var(--neon-lime); box-shadow: 0 0 .6rem var(--neon-lime); }
+.mission-panel h2 { color: var(--text); }
+.mission-list { grid-template-columns: repeat(3, minmax(0, 1fr)); }
+.mission {
+  --button-text: var(--text);
+  border: 2px solid var(--neon-border);
+  border-radius: var(--radius-lg) var(--space-2) var(--radius-lg) var(--space-2);
+  box-shadow: var(--steel-rim);
+  grid-template-rows: minmax(0, 1fr) auto;
+  background:
+    linear-gradient(150deg, var(--light-edge), transparent 34%),
+    linear-gradient(145deg, var(--button-face), var(--neon-panel) 78%);
+}
+.mission-blue { --button-face: var(--neon-blue-face); --button-edge: var(--neon-border); }
+.mission-red { --button-face: var(--neon-red-face); --button-edge: var(--neon-border); }
+.mission-green { --button-face: var(--neon-green-face); --button-edge: var(--neon-border); }
+.mission-red[data-locked="true"] { --button-text: var(--muted); }
+.mission-red[data-locked="true"] .mission-art { opacity: .72; }
+.mission-yellow {
+  --button-face: var(--neon-gold-face);
+  --button-edge: var(--yellow-edge);
+  min-height: clamp(9rem, 16vw, 12rem);
+  grid-template-rows: auto;
+  border-color: var(--neon-gold);
+  box-shadow: var(--steel-rim), 0 0 .7rem var(--neon-glow);
+}
+.mission-yellow strong { color: var(--neon-gold); }
+.mission-yellow .mission-art { width: min(43%, 15rem); max-height: 96%; object-fit: contain; }
+.mission:not(.mission-yellow) .mission-art {
+  position: static;
+  grid-row: 1;
+  justify-self: center;
+  align-self: center;
+  width: min(100%, 8rem);
+  height: clamp(4.3rem, 8vw, 6.2rem);
+  transform: none;
+  object-fit: contain;
+}
+.mission:not(.mission-yellow) .mission-copy { grid-row: 2; }
+.mission-end { color: var(--neon-lime); background: var(--neon-glass); }
+.mission strong { font-size: clamp(.93rem, 1.6vw, 1.3rem); }
+.mission-yellow strong { font-size: clamp(1.48rem, 3vw, 2.7rem); }
+.mission small { color: var(--muted); }
+.progress-card { background: linear-gradient(150deg, var(--neon-panel-light), var(--neon-glass)); }
+.progress-heading strong { color: var(--neon-lime); }
+.game-dialog { border-color: var(--neon-violet); }
+.dialog-actions { display: flex; justify-content: center; flex-wrap: wrap; gap: var(--space-3); margin-block: var(--space-4) var(--space-1); }
+.question-card {
+  display: grid;
+  justify-items: start;
+  align-content: start;
+  gap: var(--space-2);
+  text-align: left;
+  min-width: 0;
+  padding: var(--space-3);
+  background: linear-gradient(150deg, var(--neon-panel-light), var(--neon-night));
+  border: 1px solid var(--neon-border);
+  border-radius: var(--radius) var(--space-2) var(--radius) var(--space-2);
+  color: var(--text);
+  overflow-wrap: anywhere;
+}
+.question-details { color: var(--muted); font-size: .82rem; }
+.question-text { line-height: 1.45; }
+.question-stars { color: var(--neon-gold); letter-spacing: .12em; }
+.notice-loading::before {
+  content: "";
+  display: inline-block;
+  width: .8em;
+  aspect-ratio: 1;
+  margin-right: var(--space-2);
+  border: 2px solid var(--neon-border);
+  border-top-color: var(--neon-lime);
+  border-radius: 50%;
+  animation: loading-ring .85s linear infinite;
+}
+@keyframes loading-ring { to { transform: rotate(360deg); } }
+@media (hover: hover) {
+  .mission:not(.mission-yellow):hover .mission-art { transform: translateY(-2px) scale(1.04); }
+}
+@media (max-width: 1030px) {
+  .mission { min-height: 8.8rem; }
+}
+@media (max-width: 800px) {
+  body { background-size: auto, 100% auto; }
+  .mission { padding: var(--space-2); }
+  .mission small { line-height: 1.3; }
+}
+@media (max-width: 700px) {
+  body { background-position: center top, center 10rem; }
+  .topbar-inner { gap: var(--space-2); }
+  .brand-logo { width: 6.4rem; }
+  .player-bar { gap: var(--space-2); }
+  .info-chip { font-size: .85rem; padding-inline: var(--space-2); }
+  .login-hero .robot-stage, .hangar .robot-stage { width: min(100%, 24rem); padding-bottom: 8%; }
+  .robot-touch, .hangar .robot-touch, .login-hero .robot-touch { width: min(59%, 11.5rem); }
+  .stage-platform { width: min(100%, 20rem); bottom: -12%; }
+  .mission-yellow .mission-copy { width: 61%; }
+  .mission-yellow .mission-art { width: 40%; right: var(--space-2); }
+  .mission strong { font-size: .94rem; }
+  .mission-yellow strong { font-size: 1.65rem; }
+}
+@media (max-width: 500px) {
+  .topbar-inner { display: grid; grid-template-columns: auto minmax(0, 1fr); }
+  .player-bar:not([hidden]) { display: contents; }
+  .logout-button { grid-column: 2; grid-row: 1; justify-self: end; }
+  .info-chip { grid-row: 2; justify-self: start; margin-bottom: var(--space-2); }
+}
+@media (prefers-reduced-motion: reduce) {
+  .notice-loading::before { animation: none; }
+}
+
+body:not(.in-arena) {
+  background:
+    radial-gradient(ellipse at 28% 35%, var(--backlight), transparent 58%),
+    linear-gradient(106deg, transparent 23%, var(--neon-wash) 50%, var(--scene-shade) 100%),
+    linear-gradient(0deg, var(--neon-night) 0%, transparent 64%),
+    var(--scene-landing, linear-gradient(transparent, transparent)) center var(--scene-top, 0px) / 100% 56.3vw no-repeat,
+    url("/assets/teachbot-art/hangar-neon.webp") center var(--scene-top, 0px) / 100% auto no-repeat,
+    var(--neon-night);
+}
+.topbar-inner, .page { width: min(var(--lobby-width), calc(100% - var(--space-10))); }
+.base-layout {
+  grid-template-columns: minmax(0, 1.06fr) minmax(0, 1fr);
+  gap: clamp(var(--space-6), 3.3vw, var(--space-12));
+  align-items: center;
+}
+.login-layout { align-items: center; }
+.login-hero .game-logo img { width: min(100%, 31.25rem); }
+.login-hero .tagline {
+  color: var(--sky);
+  font-size: clamp(.95rem, 1.35vw, 1.12rem);
+  letter-spacing: .055em;
+  margin-top: 0;
+}
+.login-hero .robot-stage { width: min(100%, 30rem); padding-bottom: 9%; }
+.login-hero .robot-touch { width: min(59%, 18rem); }
+.login-hero .stage-platform { bottom: -13%; }
+.hangar .robot-stage { width: min(100%, 38rem); padding-bottom: 8%; }
+.hangar .robot-touch { width: clamp(13rem, 29vw, 25rem); max-width: 75%; }
+.hangar .stage-platform { width: min(97%, 36rem); bottom: -15%; }
+.hangar-heading h1 { font-weight: 950; text-shadow: 0 3px var(--neon-violet-deep), var(--text-shadow); }
+.hangar-heading .greeting { margin-top: var(--space-2); font-size: clamp(1.15rem, 2vw, 1.5rem); }
+.robot-stage::before {
+  content: "";
+  position: absolute;
+  z-index: 0;
+  left: 23%;
+  right: 23%;
+  bottom: 12%;
+  height: 8%;
+  border-radius: 50%;
+  pointer-events: none;
+  background: radial-gradient(ellipse, var(--soft-contact), transparent 72%);
+}
+.robot-stage::after {
+  inset: 3% 8% 4%;
+  background:
+    radial-gradient(ellipse at 50% 72%, var(--neon-energy), transparent 48%),
+    linear-gradient(0deg, transparent 41%, var(--scan-light) 49%, transparent 54%) center / 100% 220% no-repeat;
+  animation: reactor-scan var(--motion-scan) ease-in-out infinite alternate;
+}
+.robot-touch { position: relative; z-index: 1; min-inline-size: var(--touch); }
+.robot-touch:not([data-greeting]) .robot { animation: robot-breath var(--motion-idle) ease-in-out infinite; transform-origin: 50% 88%; }
+.stage-particle { opacity: .48; }
+.robot-controls {
+  gap: var(--space-2);
+  margin-top: var(--space-5);
+  filter: drop-shadow(0 4px 6px var(--neon-shadow));
+}
+.robot-name {
+  border: 0;
+  min-width: 7rem;
+  padding: var(--space-3) var(--space-5);
+  background: linear-gradient(110deg, var(--tint-green), var(--neon-panel-light));
+  box-shadow: inset 0 2px var(--line-lime), inset 0 -2px var(--neon-border);
+  clip-path: polygon(12px 0, 100% 0, 100% calc(100% - 12px), calc(100% - 12px) 100%, 0 100%, 0 12px);
+  font-size: 1.1rem;
+  font-weight: 900;
+}
+.skin-button {
+  --button-face: var(--terminal-highlight);
+  --button-edge: var(--console-edge);
+  border-radius: var(--space-1) var(--radius) var(--space-1) var(--radius);
+  color: var(--text);
+}
+.skin-button .icon { color: var(--accent-cyan); }
+
+.login-card {
+  --corner: 1.5rem;
+  position: relative;
+  isolation: isolate;
+  max-width: 31rem;
+  padding: clamp(var(--space-6), 3.35vw, var(--space-12));
+  border: 0;
+  background: none;
+  box-shadow: none;
+  filter: drop-shadow(0 14px 20px var(--neon-shadow));
+}
+.login-card::before, .login-card::after {
+  width: auto;
+  height: auto;
+  border: 0;
+  border-radius: 0;
+  clip-path: polygon(var(--corner) 0, 100% 0, 100% calc(100% - var(--corner)), calc(100% - var(--corner)) 100%, 0 100%, 0 var(--corner));
+}
+.login-card::before {
+  inset: 0;
+  z-index: -2;
+  background: linear-gradient(135deg, var(--steel-light), var(--console-edge) 19%, var(--neon-violet-deep) 55%, var(--accent-purple));
+}
+.login-card::after {
+  inset: 2px;
+  z-index: -1;
+  background:
+    linear-gradient(90deg, var(--accent-cyan), var(--neon-violet)) var(--corner) 6px / 27% 2px no-repeat,
+    linear-gradient(90deg, var(--console-edge), var(--accent-purple)) right 16px bottom 7px / 24% 2px no-repeat,
+    linear-gradient(145deg, var(--terminal-highlight), var(--terminal-surface) 68%);
+}
+.login-console-heading {
+  padding-bottom: var(--space-4);
+  border-bottom: 1px solid var(--console-edge);
+  margin-bottom: var(--space-5);
+}
+.login-console-heading h2 { font-size: clamp(1.45rem, 2.25vw, 2rem); font-weight: 920; }
+.login-card .form-mark {
+  border-radius: var(--space-1) var(--radius-sm) var(--space-1) var(--radius-sm);
+  color: var(--accent-cyan);
+  border-color: var(--console-edge);
+}
+.login-card .input { min-height: 3.35rem; border-radius: var(--space-1); }
+.enter-button {
+  position: relative;
+  isolation: isolate;
+  overflow: hidden;
+  min-height: 3.75rem;
+  border: 2px solid var(--accent-gold);
+  border-radius: var(--space-1) var(--radius) var(--space-1) var(--radius);
+  background: linear-gradient(170deg, var(--text), var(--neon-gold) 19%, var(--yellow) 56%, var(--card-gold));
+  box-shadow: 0 5px 0 var(--yellow-edge), inset 0 0 0 2px var(--light-edge), 0 0 .8rem var(--neon-glow);
+}
+.enter-button::after, .mission::after {
+  content: "";
+  position: absolute;
+  inset: 0;
+  pointer-events: none;
+}
+.enter-button::after {
+  background: linear-gradient(110deg, transparent 35%, var(--light-edge) 48%, transparent 63%) 125% / 270% 100%;
+  transition: background-position var(--motion-glint) ease-out;
+}
+.enter-button:not(:disabled):is(:hover, :focus-visible, :active)::after { background-position: -25%; }
+.form-hint { line-height: 1.55; }
+
+.mission-panel h2 { font-size: clamp(1.22rem, 1.7vw, 1.5rem); }
+.mission-list { gap: clamp(var(--space-2), 1.1vw, var(--space-4)); }
+.mission {
+  --corner: 1.22rem;
+  --rail: var(--accent-cyan);
+  --face: var(--tint-cyan);
+  min-height: clamp(10rem, 14.2vw, 13rem);
+  border: 0;
+  border-radius: var(--space-1);
+  padding: var(--space-4);
+  background: none;
+  box-shadow: none;
+  filter: drop-shadow(0 5px 0 var(--neon-shadow));
+}
+.mission::before, .mission::after {
+  clip-path: polygon(var(--corner) 0, 100% 0, 100% calc(100% - var(--corner)), calc(100% - var(--corner)) 100%, 0 100%, 0 var(--corner));
+  border-radius: 0;
+}
+.mission::before {
+  inset: 0;
+  border: 0;
+  z-index: -2;
+  background: linear-gradient(155deg, var(--rail), var(--console-edge) 52%, var(--rail));
+}
+.mission::after {
+  inset: 2px;
+  z-index: -1;
+  background:
+    linear-gradient(90deg, var(--rail), transparent) var(--corner) 5px / 36% 2px no-repeat,
+    radial-gradient(ellipse at 53% 0%, var(--face), transparent 73%),
+    linear-gradient(148deg, var(--face), var(--neon-night) 86%);
+}
+.mission-blue { --rail: var(--accent-cyan); --face: var(--tint-cyan); }
+.mission-red { --rail: var(--accent-purple); --face: var(--tint-purple); }
+.mission-green { --rail: var(--neon-lime); --face: var(--tint-green); }
+.mission-yellow {
+  --rail: var(--accent-gold);
+  --face: var(--tint-gold);
+  min-height: clamp(10.4rem, 16vw, 14.1rem);
+  padding-inline: clamp(var(--space-4), 2.4vw, var(--space-8));
+}
+.mission-yellow::after { inset: 3px; }
+.mission strong { font-size: clamp(1.05rem, 1.58vw, 1.55rem); }
+.mission-yellow strong { font-size: clamp(1.7rem, 3.45vw, 3rem); line-height: 1.08; }
+.mission small { font-size: clamp(.82rem, 1.08vw, 1rem); }
+.mission:not(.mission-yellow) .mission-art { width: min(100%, 12rem); height: clamp(5rem, 9.1vw, 8.2rem); }
+.mission-yellow .mission-art { width: min(45%, 19rem); }
+.mission-art { z-index: 0; }
+.mission-end { z-index: 2; color: var(--rail); }
+.mission:is(:focus-visible, :active)::before { background: var(--rail); }
+.mission:not(:disabled):active { transform: translateY(3px); box-shadow: none; }
+@media (hover: hover) {
+  .mission:not(:disabled):hover {
+    transform: translateY(-3px);
+    filter: drop-shadow(0 7px 0 var(--neon-shadow)) drop-shadow(0 0 6px var(--neon-glow));
+  }
+  .mission:not(:disabled):active { transform: translateY(3px); }
+}
+.progress-card {
+  background: linear-gradient(145deg, var(--terminal-highlight), var(--terminal-surface));
+  border-radius: var(--space-2) var(--radius) var(--space-2) var(--radius);
+}
+.progress-card[data-unlocked="true"] { border-color: var(--line-lime); }
+.progress-card[data-unlocked="true"] p { color: var(--neon-lime); font-weight: 800; }
+.progress-card p { font-size: .96rem; line-height: 1.4; }
+.energy-cores { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: var(--space-2); }
+.energy-core {
+  position: relative;
+  display: grid;
+  place-items: center;
+  min-height: 1.62rem;
+  clip-path: polygon(9px 0, calc(100% - 9px) 0, 100% 50%, calc(100% - 9px) 100%, 9px 100%, 0 50%);
+  background: var(--console-edge);
+}
+.energy-core::before {
+  content: "";
+  position: absolute;
+  inset: 2px;
+  clip-path: inherit;
+  background: linear-gradient(180deg, var(--neon-panel-light), var(--neon-night));
+}
+.energy-core span {
+  position: relative;
+  width: .64rem;
+  aspect-ratio: 1;
+  transform: rotate(45deg);
+  border: 1px solid var(--console-edge);
+  background: var(--neon-violet-deep);
+}
+.energy-core.is-charged { background: var(--neon-lime); }
+.energy-core.is-charged::before {
+  background: linear-gradient(180deg, var(--line-lime), var(--tint-green) 69%);
+  animation: charge-in var(--motion-enter) ease-out both;
+}
+.energy-core.is-charged span {
+  border-color: var(--neon-lime);
+  background: var(--neon-focus);
+  box-shadow: 0 0 .6rem var(--neon-lime);
+}
+@keyframes reactor-scan { from { background-position: center, center 95%; opacity: .62; } to { background-position: center, center 18%; opacity: .94; } }
+@keyframes robot-breath { 0%, 100% { transform: translateY(0) scale(1); } 50% { transform: translateY(-3px) scaleY(1.012); } }
+@keyframes charge-in { from { opacity: .4; } to { opacity: 1; } }
+
+@media (max-width: 1150px) {
+  .topbar-inner, .page { width: calc(100% - var(--space-6)); }
+  .mission { padding: var(--space-3); }
+}
+@media (max-width: 1100px) and (orientation: portrait), (max-width: 700px) {
+  body:not(.in-arena) {
+    --scene-top: 6rem;
+    --scene-landing: linear-gradient(transparent 48%, var(--neon-night) 98%);
+  }
+  .login-layout, .base-layout { grid-template-columns: minmax(0, 1fr); }
+  .base-layout { gap: var(--space-8); }
+  .hangar .robot-stage { width: min(90%, 32rem); }
+  .hangar .robot-touch { width: min(59%, 18rem); }
+  .mission-panel { width: min(100%, 46rem); justify-self: center; }
+}
+@media (max-width: 500px) {
+  .login-hero .robot-stage { width: min(96%, 21rem); padding-bottom: 8%; }
+  .login-hero .robot-touch { width: min(55%, 12rem); }
+  .login-hero .stage-platform, .hangar .stage-platform { bottom: -14%; }
+  .login-card { padding: var(--space-5); }
+  .mission-list { grid-template-columns: minmax(0, 1fr); }
+  .mission:not(.mission-yellow) { min-height: 6rem; grid-template-columns: minmax(0, 1fr) 37%; grid-template-rows: auto; align-content: center; }
+  .mission:not(.mission-yellow) .mission-copy { grid-column: 1; grid-row: 1; align-self: center; }
+  .mission:not(.mission-yellow) .mission-art { grid-column: 2; grid-row: 1; height: 4.5rem; margin-right: var(--space-2); }
+  .mission:not(.mission-yellow) small { min-height: 0; }
+  .mission-yellow { min-height: 9.2rem; }
+  .mission-end { font-size: .64rem; width: 1.28rem; height: 1.28rem; }
+  .hangar .robot-touch { width: min(57%, 14rem); }
+}
+@media (prefers-reduced-motion: reduce) {
+  .robot-touch:not([data-greeting]) .robot, .robot-stage::after, .energy-core.is-charged::before { animation: none; }
+  .enter-button::after { transition: none; }
+  .mission:not(:disabled):is(:hover, :active) { transform: none; }
+  .mission:hover .mission-art, .mission-yellow:hover .mission-art { scale: 1; }
+  .mission:not(.mission-yellow):hover .mission-art { transform: none; }
+  .mission-yellow:hover .mission-art { transform: translateY(-50%); }
+}
