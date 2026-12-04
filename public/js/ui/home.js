@@ -1,0 +1,328 @@
+import { ApiError, api, MOCK_MODE } from '../api.js';
+import { audio } from './audio-manager.js';
+import { clearRobotGreetings } from './robot-stage.js';
+import { createNotice, showDialog, withBusyButton } from './components.js';
+import { setRobotArt } from './art.js';
+import { createCollection } from './collection.js';
+import { createWorkshop } from './workshop.js';
+
+const ARENA_REQUIRED = 3;
+const byId = (id) => document.getElementById(id);
+const loginView = byId('login-view');
+const baseView = byId('base-view');
+const battleView = byId('battle-view');
+const workshopView = byId('workshop-view');
+const collectionView = byId('collection-view');
+const playerBar = byId('player-bar');
+const appStatus = byId('app-status');
+const form = byId('login-form');
+const code = byId('code');
+const password = byId('password');
+const passwordToggle = byId('password-toggle');
+const loginError = byId('login-error');
+const arena = byId('arena');
+const progress = byId('arena-progress');
+const energyCores = byId('arena-cores');
+const dialog = byId('game-dialog');
+
+let user = null;
+let questions = null;
+let questionStatus = 'loading';
+let questionRequest = 0;
+let robotPreview = null;
+let closeBattle = null;
+let knownUnlocked = false;
+let activeScene = null;
+let sceneOpener = null;
+
+const workshop = createWorkshop(workshopView, (selection) => {
+  robotPreview = selection;
+  renderRobot();
+});
+const collection = createCollection(collectionView, loadQuestions);
+
+function errorMessage(error, fallback) {
+  return error instanceof ApiError ? error.message : fallback;
+}
+
+function clearLoginError() {
+  loginError.hidden = true;
+  for (const field of [code, password]) {
+    field.removeAttribute('aria-invalid');
+    field.removeAttribute('aria-describedby');
+  }
+}
+
+function showLoginError(message, field) {
+  loginError.textContent = message;
+  loginError.hidden = false;
+  if (field) {
+    field.setAttribute('aria-invalid', 'true');
+    field.setAttribute('aria-describedby', 'login-error');
+    field.focus();
+  }
+}
+
+function setPasswordVisibility(visible) {
+  password.type = visible ? 'text' : 'password';
+  passwordToggle.textContent = visible ? '隱藏' : '顯示';
+  passwordToggle.setAttribute('aria-label', visible ? '隱藏密碼' : '顯示密碼');
+}
+
+function showLogin({ focus = false } = {}) {
+  closeScene();
+  closeBattle?.();
+  clearRobotGreetings(baseView);
+  closeBattle = null;
+  user = null;
+  robotPreview = null;
+  questions = null;
+  knownUnlocked = false;
+  questionRequest += 1;
+  baseView.hidden = true;
+  playerBar.hidden = true;
+  loginView.hidden = false;
+  audio.setScene('login');
+  form.reset();
+  setPasswordVisibility(false);
+  clearLoginError();
+  if (focus) code.focus();
+}
+
+function showBase(profile, { focus = false } = {}) {
+  clearRobotGreetings(loginView);
+  user = profile;
+  appStatus.hidden = true;
+  loginView.hidden = true;
+  baseView.hidden = false;
+  playerBar.hidden = false;
+  audio.setScene('base');
+  byId('student-code').textContent = `代號 ${profile.studentCode}`;
+  renderRobot();
+  if (focus) byId('base-heading').focus();
+  void loadQuestions();
+}
+
+function renderProgress() {
+  const count = questions?.length;
+  const remaining = count === undefined ? undefined : Math.max(0, ARENA_REQUIRED - count);
+  const unlocked = remaining === 0;
+  if (count !== undefined) {
+    if (unlocked && !knownUnlocked) audio.play('unlock');
+    knownUnlocked = unlocked;
+  }
+  const failed = questionStatus === 'error';
+  const unknownLabel = failed ? '題庫讀取失敗' : '題庫讀取中';
+  energyCores.hidden = failed;
+  energyCores.closest('.progress-card').dataset.unlocked = String(unlocked);
+  for (const [index, core] of Array.from(energyCores.children).entries()) {
+    core.classList.toggle('is-charged', index < (count ?? 0));
+  }
+
+  byId('learned-count').textContent = count === undefined ? unknownLabel : `已學會 ${count} 題`;
+  byId('progress-count').textContent = count === undefined
+    ? `— / ${ARENA_REQUIRED}`
+    : `${Math.min(count, ARENA_REQUIRED)} / ${ARENA_REQUIRED}`;
+  if (count === undefined) {
+    progress.removeAttribute('value');
+    progress.hidden = failed;
+  } else {
+    progress.value = Math.min(count, ARENA_REQUIRED);
+    progress.hidden = false;
+  }
+  arena.dataset.locked = String(!unlocked);
+  byId('arena-lock').hidden = unlocked;
+  byId('arena-arrow').hidden = !unlocked;
+  byId('arena-caption').textContent = unlocked ? (MOCK_MODE ? '進入對戰展示' : '正式對戰待串接') : (
+    remaining === undefined ? unknownLabel : `還差 ${remaining} 題解鎖`
+  );
+  byId('progress-message').textContent = unlocked ? '競技場已解鎖！' : (
+    remaining === undefined ? unknownLabel : `再學會 ${remaining} 題，就能解鎖競技場！`
+  );
+  byId('retry-questions').hidden = !failed;
+}
+
+async function loadQuestions() {
+  const request = ++questionRequest;
+  questions = null;
+  questionStatus = 'loading';
+  renderProgress();
+  if (activeScene === collectionView) collection.render(questions, questionStatus);
+  try {
+    const result = await api.listMyQuestions();
+    if (request !== questionRequest) return;
+    questions = result;
+    questionStatus = 'ready';
+  } catch {
+    if (request !== questionRequest) return;
+    questionStatus = 'error';
+  }
+  renderProgress();
+  if (activeScene === collectionView) collection.render(questions, questionStatus);
+}
+
+function openDialog(view, title, content) {
+  dialog.dataset.view = view;
+  showDialog(dialog, title, content);
+}
+
+function openScene(view, opener) {
+  activeScene = view;
+  sceneOpener = opener;
+  clearRobotGreetings(baseView);
+  baseView.hidden = true;
+  view.hidden = false;
+  audio.setScene(view === workshopView ? 'workshop' : 'collection');
+  window.scrollTo({ top: 0, behavior: 'instant' });
+  view.querySelector('h1').focus({ preventScroll: true });
+}
+
+function closeScene({ returnToBase = false } = {}) {
+  if (!activeScene) return;
+  if (activeScene === workshopView) workshop.close();
+  else collection.close();
+  clearRobotGreetings(activeScene);
+  activeScene.hidden = true;
+  activeScene = null;
+  if (returnToBase) {
+    baseView.hidden = false;
+    audio.setScene('base');
+    audio.play('back');
+    sceneOpener?.focus();
+  }
+  sceneOpener = null;
+}
+
+function openQuestions(event) {
+  openScene(collectionView, event.currentTarget);
+  collection.render(questions, questionStatus);
+}
+
+async function openArena() {
+  if (arena.disabled || baseView.hidden || !user) return;
+  if (!questions) {
+    const failed = questionStatus === 'error';
+    const message = failed ? '題庫讀取失敗。請關閉視窗，再按「再試一次」。' : '請等題庫讀取完成，再查看解鎖進度。';
+    openDialog('arena', '競技場', createNotice(message, { error: failed }));
+    return;
+  }
+  const remaining = ARENA_REQUIRED - questions.length;
+  if (remaining > 0 || !MOCK_MODE) {
+    const message = remaining > 0
+      ? `再學會 ${remaining} 題就能解鎖！可以先從「開始學習」出發。`
+      : '競技場已解鎖！正式對戰功能待串接。';
+    openDialog('arena', '競技場', createNotice(message));
+    return;
+  }
+  const profile = user;
+  try {
+    await withBusyButton(arena, '競技場載入中…', async () => {
+      const { openBattlePreview } = await import('../battle.js');
+      if (user !== profile || baseView.hidden) return;
+      closeBattle = openBattlePreview(battleView, {
+        profile,
+        robot: robotPreview || profile,
+        questions,
+        canReplay: () => user === profile && questions?.length >= ARENA_REQUIRED,
+        onBack: () => {
+          closeBattle?.();
+          closeBattle = null;
+          baseView.hidden = false;
+          audio.setScene('base');
+          audio.play('back');
+          arena.focus();
+        },
+      });
+      clearRobotGreetings(baseView);
+      baseView.hidden = true;
+      battleView.querySelector('h1').focus();
+    });
+  } catch {
+    openDialog('arena', '競技場', createNotice('競技場暫時無法載入，請再試一次。', { error: true }));
+  }
+}
+
+function renderRobot() {
+  const robot = robotPreview || user;
+  byId('robot-name').textContent = robot.robotName || '我的機器人';
+  setRobotArt(baseView.querySelector('.robot'), robot.robotSkin);
+}
+
+function openRobotSettings(event) {
+  workshop.open(robotPreview || user);
+  openScene(workshopView, event.currentTarget);
+}
+
+for (const button of document.querySelectorAll('[data-scene-back]')) {
+  button.addEventListener('click', () => closeScene({ returnToBase: true }));
+}
+
+passwordToggle.addEventListener('click', () => setPasswordVisibility(password.type === 'password'));
+form.addEventListener('input', clearLoginError);
+if (MOCK_MODE) {
+  password.required = false;
+  password.placeholder = '假資料模式可留空';
+  byId('login-hint').textContent = '假資料模式可省略密碼。忘記正式密碼請找老師。';
+}
+
+form.addEventListener('submit', async (event) => {
+  event.preventDefault();
+  const button = byId('login-button');
+  if (button.disabled) return;
+  clearLoginError();
+  if (!/^\d{5}$/.test(code.value.trim())) {
+    audio.play('loginError');
+    showLoginError('請輸入 5 位數學生代號。', code);
+    return;
+  }
+  if (!MOCK_MODE && !password.value) {
+    audio.play('loginError');
+    showLoginError('請輸入老師給你的密碼。', password);
+    return;
+  }
+  try {
+    const profile = await withBusyButton(button, '登入中…', () => api.login(code.value, password.value));
+    showBase(profile, { focus: true });
+    audio.play('loginOk');
+  } catch (error) {
+    audio.play('loginError');
+    showLoginError(errorMessage(error, '登入失敗，請稍後再試。'));
+  } finally {
+    password.value = '';
+    setPasswordVisibility(false);
+  }
+});
+
+byId('logout').addEventListener('click', async (event) => {
+  try {
+    await withBusyButton(event.currentTarget, '登出中…', api.logout);
+    showLogin({ focus: true });
+  } catch (error) {
+    openDialog('logout', '登出失敗', createNotice(errorMessage(error, '請稍後再試一次。'), { error: true }));
+  }
+});
+
+byId('learn').addEventListener('click', () => {
+  openDialog('learn', '開始學習', createNotice('題目掃描功能開發中。'));
+});
+byId('questions').addEventListener('click', openQuestions);
+arena.addEventListener('click', openArena);
+byId('retry-questions').addEventListener('click', () => void loadQuestions());
+for (const button of document.querySelectorAll('[data-robot-settings]')) {
+  button.addEventListener('click', openRobotSettings);
+}
+
+async function restoreSession() {
+  try {
+    const profile = await api.getCurrentUser();
+    if (profile) showBase(profile);
+    else showLogin();
+    appStatus.hidden = true;
+  } catch (error) {
+    showLogin();
+    appStatus.classList.replace('notice-loading', 'notice-error');
+    appStatus.textContent = errorMessage(error, '暫時無法恢復登入，請重新登入。');
+  }
+}
+
+void restoreSession();

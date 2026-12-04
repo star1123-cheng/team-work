@@ -1,0 +1,1 @@
+17 PNG assets generated with OpenAI image generation. Backgrounds are opaque; other assets have alpha channels. Victory cropped from paired artwork. Arena and logo selected by visual matching; confirm against approved versions.

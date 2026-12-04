@@ -1,0 +1,358 @@
+body {
+  min-height: 100vh;
+  background:
+    linear-gradient(90deg, var(--scene-wash-left) 20%, var(--scene-wash-right) 88%),
+    linear-gradient(0deg, var(--deep), transparent 38%),
+    var(--bg);
+}
+.topbar {
+  background: linear-gradient(180deg, var(--panel), var(--deep));
+  border-bottom: var(--border) solid var(--line);
+  box-shadow: var(--header-shadow);
+}
+.topbar-inner, .page { width: min(var(--page-wide), calc(100% - var(--space-10))); margin-inline: auto; }
+.topbar-inner { flex-wrap: wrap; padding-block: var(--space-3); }
+.brand, .player-bar { display: flex; align-items: center; gap: var(--space-3); }
+.brand { font-weight: 950; line-height: 1.1; letter-spacing: .02em; }
+.brand small { display: block; margin-top: var(--space-1); color: var(--muted); font-weight: 750; }
+.brand-mark, .form-mark {
+  display: grid;
+  place-items: center;
+  width: var(--touch);
+  aspect-ratio: 1;
+  border: var(--border) solid var(--line);
+  border-radius: var(--radius-sm);
+  background: linear-gradient(145deg, var(--panel-light), var(--deep));
+  color: var(--sky);
+  box-shadow: inset 0 1px 0 var(--light-edge);
+}
+.brand-mark { color: var(--yellow); border-color: var(--blue); transform: skewX(-7deg); }
+.brand-mark .icon, .logo-emblem .icon { fill: currentColor; }
+.player-bar { flex-wrap: wrap; }
+.info-chip {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--space-2);
+  padding: var(--space-2) var(--space-3);
+  border: 1px solid var(--line);
+  border-radius: var(--radius-sm);
+  background: var(--deep);
+  font-weight: 750;
+}
+.learned-chip .icon { color: var(--yellow); }
+.page { padding-block: clamp(var(--space-6), 4vw, var(--space-12)); }
+.login-layout, .base-layout {
+  display: grid;
+  grid-template-columns: minmax(0, 1.08fr) minmax(0, 1fr);
+  gap: clamp(var(--space-6), 4vw, var(--space-12));
+}
+.view { animation: enter 360ms ease-out both; }
+.view h1[tabindex="-1"]:focus { outline: none; }
+.login-layout { align-items: center; }
+.login-hero, .hangar { position: relative; text-align: center; min-width: 0; }
+.game-logo { position: relative; display: grid; justify-items: center; line-height: 1.03; font-weight: 1000; isolation: isolate; }
+.logo-emblem {
+  display: grid;
+  place-items: center;
+  width: 3.25rem;
+  aspect-ratio: 1;
+  margin-bottom: var(--space-3);
+  transform: rotate(-9deg);
+  border-radius: var(--radius);
+  border: 2px solid var(--sky);
+  background: linear-gradient(145deg, var(--blue), var(--blue-edge));
+  color: var(--yellow);
+  box-shadow: 0 4px 0 var(--deep), inset 0 2px 0 var(--light-edge);
+}
+.logo-english {
+  display: block;
+  color: var(--text);
+  font-size: clamp(1.5rem, 3.05vw, 3rem);
+  font-style: italic;
+  text-transform: uppercase;
+  letter-spacing: -.025em;
+  text-shadow: 0 3px var(--blue-edge), 0 6px var(--deep);
+}
+.logo-english b { color: var(--sky); font-weight: inherit; }
+.logo-chinese {
+  display: block;
+  margin-top: var(--space-2);
+  color: var(--logo-yellow);
+  font-size: clamp(1.65rem, 4.1vw, 4.2rem);
+  line-height: 1.23;
+  paint-order: stroke fill;
+  -webkit-text-stroke: 4px var(--blue-edge);
+  text-shadow: 0 3px var(--yellow-edge), 0 7px var(--blue-edge), 0 10px var(--deep);
+}
+.tagline { margin-top: var(--space-3); color: var(--text); font-weight: 800; text-shadow: var(--text-shadow); }
+.login-card {
+  position: relative;
+  width: 100%;
+  max-width: 30rem;
+  justify-self: center;
+  padding: clamp(var(--space-5), 4vw, var(--space-10));
+  border: 2px solid var(--console-rim);
+  background: linear-gradient(150deg, var(--panel-light), var(--navy) 28%, var(--deep));
+  box-shadow: var(--console-shadow);
+}
+.login-card::before, .login-card::after {
+  content: "";
+  position: absolute;
+  width: 20%;
+  height: 12%;
+  pointer-events: none;
+}
+.login-card::before { inset: 6px auto auto 6px; border-top: 2px solid var(--sky); border-left: 2px solid var(--sky); border-radius: var(--radius) 0 0; }
+.login-card::after { inset: auto 6px 6px auto; border-bottom: 2px solid var(--blue); border-right: 2px solid var(--blue); border-radius: 0 0 var(--radius); }
+.login-console-heading { display: flex; align-items: center; gap: var(--space-3); margin-bottom: var(--space-6); }
+.login-card h2 { font-size: clamp(1.35rem, 2.3vw, 1.9rem); }
+.console-lights {
+  display: block;
+  margin-inline-start: auto;
+  margin-inline-end: var(--space-5);
+  width: .38rem;
+  height: .38rem;
+  border-radius: 50%;
+  background: var(--green);
+  box-shadow: 9px 0 var(--sky), 18px 0 var(--yellow);
+}
+.login-card .input { box-shadow: inset 0 3px 0 var(--shadow-color); padding-inline: var(--space-4); }
+.password-row { display: grid; grid-template-columns: minmax(0, 1fr) auto; align-items: start; gap: var(--space-2); }
+.password-row button { min-height: calc(var(--touch) + 1px); }
+.enter-button {
+  margin-top: var(--space-6);
+  width: 100%;
+  min-height: 3.65rem;
+  font-size: 1.22rem;
+  background: linear-gradient(180deg, var(--logo-yellow), var(--yellow) 47%, var(--card-gold));
+}
+.form-hint { margin-top: var(--space-5); text-align: center; color: var(--muted); font-size: .92rem; }
+#login-error { margin-top: var(--space-4); }
+
+.hangar { align-self: start; padding-top: var(--space-3); }
+.hangar-heading { position: relative; z-index: 1; text-shadow: var(--text-shadow); }
+.hangar-heading h1 { font-size: clamp(1.65rem, 3.25vw, 3rem); font-weight: 950; line-height: 1.2; }
+.hangar-heading p { color: var(--text); }
+.hangar-heading .greeting { margin-top: var(--space-3); color: var(--logo-yellow); font-size: clamp(1.08rem, 2vw, 1.36rem); font-weight: 900; }
+.robot-stage {
+  position: relative;
+  isolation: isolate;
+  display: grid;
+  place-items: end center;
+  width: min(100%, 36rem);
+  margin-inline: auto;
+  padding-bottom: 13%;
+}
+.login-hero .robot-stage { width: min(100%, 31rem); }
+.stage-platform {
+  position: absolute;
+  z-index: -1;
+  bottom: 0;
+  width: 100%;
+  height: auto;
+}
+.robot-stage::after {
+  content: "";
+  position: absolute;
+  z-index: -2;
+  inset: 10% 8% 0;
+  pointer-events: none;
+  background: radial-gradient(ellipse at 50% 64%, var(--stage-light), transparent 68%);
+  animation: stage-glow 6s ease-in-out infinite alternate;
+}
+.robot-touch {
+  width: min(72%, 25rem);
+  padding: 0;
+  background: transparent;
+  border: 0;
+  border-radius: 42%;
+  cursor: pointer;
+  line-height: 0;
+  -webkit-tap-highlight-color: transparent;
+}
+.robot { display: block; width: 100%; height: auto; }
+.robot-touch .robot { animation: robot-idle 4.8s ease-in-out infinite; }
+.robot-touch[data-greeting] .robot { animation: robot-hello 420ms ease-out both; }
+.robot-reply {
+  position: absolute;
+  z-index: 2;
+  top: 17%;
+  right: 2%;
+  padding: var(--space-2) var(--space-3);
+  background: var(--deep);
+  color: var(--text);
+  border: 2px solid var(--sky);
+  border-radius: var(--radius) var(--radius) var(--radius) var(--space-1);
+  box-shadow: var(--card-shadow);
+  font-weight: 850;
+  pointer-events: none;
+}
+.robot-controls { display: flex; align-items: center; justify-content: center; flex-wrap: wrap; gap: var(--space-3); margin-top: var(--space-1); }
+.robot-name {
+  min-width: 5.5rem;
+  padding: var(--space-2) var(--space-3);
+  color: var(--logo-yellow);
+  border: 1px solid var(--line);
+  border-radius: var(--radius-sm);
+  background: var(--deep);
+}
+.stage-particle {
+  position: absolute;
+  width: .58rem;
+  aspect-ratio: 1;
+  z-index: -1;
+  transform: rotate(45deg);
+  background: var(--sky);
+  box-shadow: 0 0 .6rem var(--sky);
+  opacity: .6;
+  animation: particle 7s ease-in-out infinite alternate;
+}
+.particle-one { top: 40%; left: 14%; }
+.particle-two { top: 24%; right: 17%; width: .36rem; animation-delay: -2.6s; }
+
+.mission-panel { min-width: 0; }
+.mission-panel h2 { font-size: 1.25rem; margin-bottom: var(--space-3); text-shadow: var(--text-shadow); }
+.mission-list { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: var(--space-4); }
+.mission {
+  position: relative;
+  isolation: isolate;
+  display: grid;
+  align-items: start;
+  align-content: end;
+  justify-content: stretch;
+  justify-items: start;
+  min-width: 0;
+  min-height: 11rem;
+  width: 100%;
+  padding: var(--space-3);
+  border-radius: var(--radius-lg);
+  background: linear-gradient(150deg, var(--mission-light), var(--button-face) 55%, var(--mission-shade));
+  box-shadow: 0 5px 0 var(--button-edge), inset 0 2px 0 var(--light-edge), 0 12px 18px var(--shadow-color);
+  text-align: left;
+}
+.mission::before {
+  content: "";
+  position: absolute;
+  inset: 5px;
+  z-index: -1;
+  border: 1px solid var(--light-edge);
+  border-radius: calc(var(--radius-lg) - 5px);
+  pointer-events: none;
+}
+.mission-copy { position: relative; z-index: 1; }
+.mission strong, .mission small { display: block; }
+.mission strong { font-size: clamp(1rem, 1.5vw, 1.32rem); font-weight: 950; line-height: 1.28; overflow-wrap: anywhere; }
+.mission small { margin-top: var(--space-1); font-weight: 750; line-height: 1.28; overflow-wrap: anywhere; }
+.mission-art {
+  position: absolute;
+  z-index: -1;
+  width: min(94%, 10.25rem);
+  height: auto;
+  top: var(--space-1);
+  left: 50%;
+  transform: translateX(-50%);
+  pointer-events: none;
+  transition: transform 220ms ease;
+}
+.mission-end {
+  display: grid;
+  place-items: center;
+  position: absolute;
+  top: var(--space-2);
+  right: var(--space-2);
+  width: 1.5rem;
+  height: 1.5rem;
+  font-size: .78rem;
+  color: var(--button-text);
+  border: 1px solid currentColor;
+  border-radius: var(--radius-pill);
+}
+.mission-yellow {
+  --button-face: var(--yellow);
+  --button-edge: var(--yellow-edge);
+  --button-text: var(--ink);
+  --mission-light: var(--logo-yellow);
+  --mission-shade: var(--card-gold);
+  min-height: clamp(10rem, 15vw, 13rem);
+  grid-column: 1 / -1;
+  align-content: center;
+  padding: var(--space-5);
+}
+.mission-yellow strong { font-size: clamp(1.55rem, 3.3vw, 2.8rem); }
+.mission-yellow .mission-copy { width: 54%; }
+.mission-yellow .mission-art { top: 50%; left: auto; right: var(--space-4); width: min(49%, 18rem); transform: translateY(-50%); }
+.mission-yellow .mission-end { top: auto; bottom: var(--space-3); right: var(--space-3); }
+.mission-blue { --button-face: var(--blue-text-bg); --button-edge: var(--blue-edge); --mission-light: var(--card-blue-light); --mission-shade: var(--card-blue-dark); }
+.mission-red { --button-face: var(--red); --button-edge: var(--red-edge); --button-text: var(--ink); --mission-light: var(--card-red-light); --mission-shade: var(--red); }
+.mission-green { --button-face: var(--green); --button-edge: var(--card-green-edge); --button-text: var(--ink); --mission-light: var(--card-green-light); --mission-shade: var(--green); }
+.mission-red[data-locked="true"] { --button-face: var(--panel); --button-edge: var(--deep); --button-text: var(--text); --mission-light: var(--panel-light); --mission-shade: var(--deep); }
+.mission-red[data-locked="true"] .mission-art { opacity: .58; filter: saturate(.6); }
+@media (hover: hover) {
+  .mission:hover .mission-art { transform: translateX(-50%) translateY(-3px) scale(1.04); }
+  .mission-yellow:hover .mission-art { transform: translateY(calc(-50% - 3px)) scale(1.04); }
+  .robot-touch:hover .robot { filter: drop-shadow(0 0 8px var(--stage-light)); }
+}
+.progress-card { margin-top: var(--space-6); padding: var(--space-4); background: linear-gradient(145deg, var(--panel), var(--navy)); box-shadow: var(--card-shadow), inset 0 2px 0 var(--light-edge); }
+.progress-heading { display: flex; justify-content: space-between; align-items: center; gap: var(--space-2); margin-bottom: var(--space-2); }
+.progress-heading h2 { margin: 0; font-size: 1.05rem; }
+.progress-heading strong { color: var(--green); white-space: nowrap; }
+.progress-card p { margin-top: var(--space-2); color: var(--muted); font-size: .9rem; }
+.progress-card button { margin-top: var(--space-3); }
+.progress-card .game-progress[value]::-webkit-progress-value {
+  background: linear-gradient(180deg, var(--card-green-light), var(--green) 52%, var(--card-green-trail));
+  transform-origin: left;
+  animation: fill-track .65s ease-out both;
+}
+.progress-card .game-progress[value]::-moz-progress-bar {
+  background: linear-gradient(180deg, var(--card-green-light), var(--green) 52%, var(--card-green-trail));
+  transform-origin: left;
+  animation: fill-track .65s ease-out both;
+}
+.robot-preview { display: grid; justify-items: center; padding-block: var(--space-2); }
+.robot-preview .robot { width: 10rem; }
+.question-list { display: grid; gap: var(--space-3); padding-left: var(--space-6); }
+.question-list li { padding: var(--space-2); line-height: 1.5; }
+.question-list small { display: block; color: var(--muted); }
+@keyframes robot-idle { 0%, 100% { transform: translateY(0); } 50% { transform: translateY(-5px); } }
+@keyframes robot-hello { 0%, 100% { transform: translateY(0); } 45% { transform: translateY(-8px) rotate(-2deg); } }
+@keyframes stage-glow { from { opacity: .58; } to { opacity: 1; } }
+@keyframes particle { from { opacity: .24; transform: translateY(3px) rotate(45deg); } to { opacity: .7; transform: translateY(-10px) rotate(45deg); } }
+@keyframes enter { from { opacity: 0; transform: translateY(8px); } to { opacity: 1; transform: translateY(0); } }
+@keyframes fill-track { from { transform: scaleX(0); } to { transform: scaleX(1); } }
+
+@media (max-width: 1100px) {
+  .mission-art { width: min(92%, 9rem); }
+  .mission { min-height: 9.5rem; }
+}
+@media (max-width: 900px) {
+  .topbar-inner, .page { width: calc(100% - var(--space-6)); }
+  .mission-list { gap: var(--space-3); }
+  .mission { padding: var(--space-2); border-radius: var(--radius); }
+  .mission::before { border-radius: calc(var(--radius) - 5px); }
+  .mission-yellow { padding: var(--space-3); }
+  .mission small { font-size: .75rem; }
+  .mission:not(.mission-yellow) small { min-height: 2.56em; }
+}
+@media (min-width: 701px) and (max-width: 900px) and (orientation: portrait) {
+  body { background-size: auto, auto, auto 49rem; }
+}
+@media (max-width: 700px) {
+  body { background-position: center top, center top, 38% top; background-size: auto, auto, auto 50rem; }
+  .login-layout, .base-layout { grid-template-columns: minmax(0, 1fr); }
+  .login-hero .robot-stage, .hangar .robot-stage { width: min(100%, 25rem); padding-bottom: min(13%, 3.45rem); }
+  .login-hero .robot-touch { width: min(64%, 14rem); }
+  .hangar .robot-touch { width: min(68%, 16rem); }
+  .hangar { padding-top: 0; }
+  .mission { min-height: 9rem; }
+  .mission-yellow { min-height: 9.6rem; }
+}
+@media (max-width: 350px) {
+  .mission-list { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+  .mission-green { grid-column: 1 / -1; }
+}
+@media (prefers-reduced-motion: reduce) {
+  .view, .robot-touch .robot, .robot-touch[data-greeting] .robot, .robot-stage::after, .stage-particle { animation: none; }
+  .progress-card .game-progress[value]::-webkit-progress-value { animation: none; }
+  .progress-card .game-progress[value]::-moz-progress-bar { animation: none; }
+  .mission-art { transition: none; }
+}
