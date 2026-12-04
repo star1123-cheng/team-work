@@ -1,1 +1,6 @@
-17 PNG assets generated with OpenAI image generation. Backgrounds are opaque; other assets have alpha channels. Victory cropped from paired artwork. Arena and logo selected by visual matching; confirm against approved versions.
+正式網頁使用 18 張 WebP。17 張原始 PNG 由 OpenAI AI 圖像生成工具製作，
+已另行備份於 Git 專案外，不隨正式網頁部署。
+
+背景為不透明素材，其餘素材保留透明通道。勝利素材從成對的美術原圖裁出；
+競技場背景與標誌經視覺比對選出。logo-1100.webp 是同為 2:1 的網頁載入版本。
+來源與授權紀錄見 ../CREDITS.md。

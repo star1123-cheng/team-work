@@ -27,7 +27,7 @@ npm run dev
 | 共用呈現 | `js/ui/components.js`、`skill-card.js`、`question-card.js`、`art.js`、`robot-stage.js` 提供提示、題卡、角色顯示及待機互動。 |
 | 演出與聲音 | `js/ui/battle-effects.js` 管理戰鬥動畫與清理。`audio-manager.js`、`audio-synth.js`、`audio-settings.js` 統一管理播放、合成配樂及設定。 |
 
-表內 `js/` 路徑均相對於 `public/`。共用樣式從 [共用遊戲介面](README.md) 開始，設計變數集中在 `variables.css`。正式素材位於 `public/assets/teachbot-art/`，共 17 張原始 PNG、18 張 WebP。執行介面使用 WebP。來源見 [素材來源](../assets/CREDITS.md) 及 [音訊說明](../assets/audio/README.md)。
+表內 `js/` 路徑均相對於 `public/`。共用樣式從 [共用遊戲介面](README.md) 開始，設計變數集中在 `variables.css`。正式素材位於 `public/assets/teachbot-art/`，共 18 張 WebP。17 張原始 PNG 已另行備份於 Git 專案外，不隨正式網頁部署。來源見 [素材來源](../assets/CREDITS.md) 及 [音訊說明](../assets/audio/README.md)。
 
 ### 既有呈現介面
 
@@ -56,14 +56,14 @@ npm run dev
 - Edge 無頭瀏覽器使用 `?mock=1` 通過 19 個驗收群組，涵蓋登入、工坊取消與裝備、題目長文及篩選、對戰作答、四種特效、三種結算、學習紀錄、再次挑戰與登出。五種視窗尺寸檢查 11 個畫面，無水平溢出，主要觸控操作達 48 × 48 CSS px。
 - 連續進出競技場 10 次，離場後競技場計時器、動態監聽與特效節點皆為零。共用 AudioContext 維持一個，背景音樂排程同時最多一個。四款特效圖在同一頁各請求一次。
 - 追加音訊與結算回歸通過，涵蓋操作前靜音、五場景切換、三種結算音樂、倒數去重、音量及靜音持久化、背景與離場清理、音訊初始化故障、完整與精簡特效，以及系統減少動態。無頭瀏覽器確認有音訊輸出，實際聽感待人工驗收。
-- 17 張 PNG 和 18 張 WebP 均通過瀏覽器解碼；成對素材尺寸及透明通道相同。PNG 約 30.88 MiB，WebP 約 10.47 MiB。假資料完整流程中無 Console 例外、正式 API 請求或外部請求，測試密碼未進入瀏覽器儲存。
+- 18 張 WebP 曾與原圖比對解碼、尺寸和透明通道。移除只作備份的 PNG 後，正式圖片由約 41.36 MiB 降至 10.48 MiB（含介面 SVG）。18 張 WebP 仍超過分工表每張 200 KB 的效能目標，留待後續優化。假資料完整流程中無 Console 例外、正式 API 請求或外部請求，測試密碼未進入瀏覽器儲存。
 - `?mock=limited` 透過現有 API 與共用提示元件驗證用量上限。掃描頁串接完成後仍需從拍照流程驗收提示。
 - 本機冷載入完成約 191 ms，首次內容繪製約 200 ms；登入後至基地素材就緒約 709 ms。50 題篩選的本機執行樣本約 2.4 ms，雷電演出測得 99 個畫面更新，95 百分位間隔為 16.8 ms。以上為 Edge 無頭瀏覽器取樣。
 
 ## 提交盤點與已知限制
 
 - 比對時本機 `HEAD`、`origin/main` 及 GitHub `main` 均為 `04e0031`。已提交歷史的 ahead／behind 為 0／0。現有前端成果主要是未追蹤檔案，需用 `git ls-files --others --exclude-standard` 盤點。
-- 建議提交 `public/index.html`、`public/js/battle.js`、`public/js/ui/` 內本次前端模組，`public/css/` 的樣式與交接說明，`public/assets/icons.svg`、`CREDITS.md`、`audio/README.md`、`teachbot-art/` 的正式 PNG、WebP 與來源說明。加入前以實際檔名覆核。
+- 建議提交 `public/index.html`、`public/js/battle.js`、`public/js/ui/` 內本次前端模組，`public/css/` 的樣式與交接說明，`public/assets/icons.svg`、`CREDITS.md`、`audio/README.md`、`teachbot-art/` 的正式 WebP 與來源說明。加入前以實際檔名覆核。
 - 備查的前版 SVG 為 `hangar.svg`、`platform.svg`、`robot.svg`、`mission-learn.svg`、`mission-library.svg`、`mission-arena.svg`、`mission-workshop.svg`。現行頁面未引用，這些檔案仍保留在工作區，可先排除於提交清單。
 - 排除 `.env`、服務帳戶憑證、其他金鑰、學生照片、`node_modules/`、本機工具資料夾、暫存檔、錄影及驗收探針。`.gitignore` 已覆蓋前述機密、照片、套件與常見暫存規則，錄影副檔名仍應由選檔時排除。既有 `.env.example` 是受追蹤的範本。
 - Safari、iPadOS、實體 Android 平板、正式 Firebase、正式戰鬥與真人聽感仍需驗收。實體裝置優先確認第一次觸控允許音訊、切到背景再返回、橫直轉向、螢幕鍵盤是否遮住送出按鈕、長題閱讀、降低動態效果，以及完整與精簡特效的流暢度。
@@ -83,7 +83,7 @@ npm run dev
 > ### 已完成
 >
 > - 加入登入、機器人基地、工坊、技能收藏室、競技場、結算及聲音設定。
-> - 導入正式美術 PNG 與 WebP、三種造型、題庫篩選與題目詳情、競技場解鎖、戰鬥演出和學習回饋。
+> - 導入正式 WebP 美術、三種造型、題庫篩選與題目詳情、競技場解鎖、戰鬥演出和學習回饋。
 > - 統一共用樣式、音訊管理與場景離場清理，附前端交接文件。
 >
 > ### 假資料驗證方式
