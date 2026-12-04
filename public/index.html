@@ -20,7 +20,7 @@
 <body>
   <header class="topbar">
     <div class="topbar-inner info-bar">
-      <img class="brand-logo" src="/assets/teachbot-art/logo-1100.webp" alt="TeachBot Arena 教會笨笨大作戰" width="1100" height="550">
+      <img class="brand-logo" src="/assets/teachbot-art/logo-1100.webp" alt="TeachBot Arena 教會笨笨大作戰" width="1040" height="520">
       <div class="player-bar" id="player-bar" hidden>
         <span class="info-chip" id="student-code"></span>
         <span class="info-chip learned-chip"><svg class="icon" aria-hidden="true"><use href="/assets/icons.svg#badge"></use></svg> <span id="learned-count">題庫讀取中</span></span>
@@ -40,14 +40,14 @@
     <section class="login-layout view" id="login-view" aria-labelledby="login-heading" hidden>
       <div class="login-hero">
         <h1 class="game-logo" id="login-heading" tabindex="-1">
-          <img src="/assets/teachbot-art/logo-1100.webp" srcset="/assets/teachbot-art/logo-1100.webp 1100w, /assets/teachbot-art/logo.webp 1774w" sizes="(max-width: 560px) 92vw, 500px" alt="TeachBot Arena 教會笨笨大作戰" width="1100" height="550">
+          <img src="/assets/teachbot-art/logo-1100.webp" srcset="/assets/teachbot-art/logo-1100.webp 1040w, /assets/teachbot-art/logo.webp 1280w" sizes="(max-width: 560px) 92vw, 500px" alt="TeachBot Arena 教會笨笨大作戰" width="1040" height="520">
         </h1>
         <p class="tagline">學會數學・教會笨笨・挑戰對手</p>
         <div class="robot-stage">
           <span class="stage-particle particle-one" aria-hidden="true"></span><span class="stage-particle particle-two" aria-hidden="true"></span>
-          <img class="stage-platform" src="/assets/teachbot-art/energy-platform.webp" alt="" width="1536" height="1024">
+          <img class="stage-platform" src="/assets/teachbot-art/energy-platform.webp" alt="" width="1040" height="693">
           <button class="robot-touch" type="button" aria-label="和機器人打招呼">
-            <img class="robot" src="/assets/teachbot-art/robot-blue.webp" alt="" width="1201" height="1310" fetchpriority="high">
+            <img class="robot" src="/assets/teachbot-art/robot-blue.webp" alt="" width="820" height="894" fetchpriority="high">
           </button>
           <span class="robot-reply" role="status" hidden>嗨！小老師！</span>
         </div>
@@ -85,9 +85,9 @@
         </div>
         <div class="robot-stage">
           <span class="stage-particle particle-one" aria-hidden="true"></span><span class="stage-particle particle-two" aria-hidden="true"></span>
-          <img class="stage-platform" src="/assets/teachbot-art/energy-platform.webp" alt="" width="1536" height="1024">
+          <img class="stage-platform" src="/assets/teachbot-art/energy-platform.webp" alt="" width="1040" height="693">
           <button class="robot-touch" type="button" aria-label="和機器人打招呼">
-            <img class="robot" src="/assets/teachbot-art/robot-blue.webp" alt="" width="1201" height="1310">
+            <img class="robot" src="/assets/teachbot-art/robot-blue.webp" alt="" width="820" height="894">
           </button>
           <span class="robot-reply" role="status" hidden>嗨！小老師！</span>
         </div>
@@ -102,22 +102,22 @@
           <div class="mission-list">
             <button class="button mission mission-yellow" id="learn" type="button">
               <span class="mission-copy"><strong>開始學習</strong><small>拍下題目，解鎖新的數學技能</small></span>
-              <img class="mission-art" src="/assets/teachbot-art/mission-scan.webp" alt="" width="1439" height="1093" loading="lazy">
+              <img class="mission-art" data-mission-src="/assets/teachbot-art/mission-scan.webp" alt="" width="640" height="486" loading="lazy">
               <span class="mission-end"><svg class="icon" aria-hidden="true"><use href="/assets/icons.svg#arrow"></use></svg></span>
             </button>
             <button class="button mission mission-blue" id="questions" type="button" data-audio-cue="page">
               <span class="mission-copy"><strong>我的題庫</strong><small>查看已學會的技能</small></span>
-              <img class="mission-art" src="/assets/teachbot-art/mission-bank.webp" alt="" width="1536" height="1024" loading="lazy">
+              <img class="mission-art" data-mission-src="/assets/teachbot-art/mission-bank.webp" alt="" width="640" height="427" loading="lazy">
               <span class="mission-end"><svg class="icon" aria-hidden="true"><use href="/assets/icons.svg#arrow"></use></svg></span>
             </button>
             <button class="button mission mission-red" id="arena" type="button">
               <span class="mission-copy"><strong>競技場</strong><small id="arena-caption">正在讀取解鎖進度</small></span>
-              <img class="mission-art" src="/assets/teachbot-art/mission-battle.webp" alt="" width="1312" height="1199" loading="lazy">
+              <img class="mission-art" data-mission-src="/assets/teachbot-art/mission-battle.webp" alt="" width="640" height="585" loading="lazy">
               <span class="mission-end" id="arena-lock"><svg class="icon" aria-hidden="true"><use href="/assets/icons.svg#lock"></use></svg></span><span class="mission-end" id="arena-arrow" hidden><svg class="icon" aria-hidden="true"><use href="/assets/icons.svg#arrow"></use></svg></span>
             </button>
             <button class="button mission mission-green" type="button" data-robot-settings data-audio-cue="page">
               <span class="mission-copy"><strong>機器人工坊</strong><small>預覽造型與暱稱</small></span>
-              <img class="mission-art" src="/assets/teachbot-art/mission-workshop.webp" alt="" width="1536" height="1024" loading="lazy">
+              <img class="mission-art" data-mission-src="/assets/teachbot-art/mission-workshop.webp" alt="" width="640" height="427" loading="lazy">
               <span class="mission-end"><svg class="icon" aria-hidden="true"><use href="/assets/icons.svg#arrow"></use></svg></span>
             </button>
           </div>
@@ -143,30 +143,53 @@
       <div class="workshop-layout">
         <div class="workshop-hangar">
           <div class="workshop-preview">
+            <span class="workshop-state" data-workshop-state></span>
             <div class="workshop-scan" aria-hidden="true"></div>
+            <div class="workshop-energy-ring" aria-hidden="true"></div>
             <div class="workshop-contact" aria-hidden="true"></div>
-            <img class="workshop-deck" src="/assets/teachbot-art/energy-platform.webp" alt="" width="1536" height="1024">
+            <img class="workshop-deck" src="/assets/teachbot-art/energy-platform.webp" alt="" width="1040" height="693" loading="lazy">
             <button class="robot-touch" type="button" aria-label="和機器人打招呼">
-              <img class="robot" alt="" width="1201" height="1310">
+              <img class="robot" alt="">
             </button>
             <span class="robot-reply" role="status" hidden>嗨！小老師！</span>
           </div>
-          <div class="workshop-nametag"><strong data-preview-name></strong><span data-preview-skin></span></div>
-        </div>
-        <div class="scene-panel workshop-controls">
-          <h2>選擇造型</h2>
-          <div class="skin-options" aria-label="機器人造型" role="group"></div>
-          <div class="workshop-settings">
-            <label class="field">機器人暱稱<select class="input" data-workshop-name></select></label>
-            <p class="workshop-hint">裝備只套用到本次預覽。帳號儲存功能待串接。</p>
-            <div class="workshop-actions">
-              <button class="button button-secondary" type="button" data-scene-back data-audio-cue="none">取消並返回</button>
-              <button class="button button-primary" type="button" data-equip data-audio-cue="none">確認裝備</button>
-            </div>
-            <p class="notice workshop-status" role="status" hidden></p>
+          <div class="workshop-nametag">
+            <span data-preview-skin></span>
+            <h2 data-preview-character></h2>
+            <strong class="workshop-stage-name" data-workshop-stage-name></strong>
+            <p data-preview-description></p>
           </div>
         </div>
+        <div class="workshop-controls">
+          <section class="scene-panel workshop-module" aria-labelledby="workshop-characters">
+            <h2 id="workshop-characters">選擇機體</h2>
+            <div class="character-options" role="group" aria-label="機器人外型"></div>
+            <div class="workshop-palette">
+              <h3>外殼配色</h3>
+              <div class="skin-options" role="group" aria-label="外殼配色"></div>
+              <p data-exclusive-skin hidden>專屬配色</p>
+            </div>
+          </section>
+          <section class="scene-panel workshop-module nickname-editor" aria-labelledby="nickname-heading">
+              <h2 id="nickname-heading">暱稱製造所</h2>
+              <strong class="nickname-name" data-preview-name aria-live="polite"></strong>
+              <div data-nickname-parts></div>
+              <div class="nickname-actions">
+                <button class="button button-primary" type="button" data-nickname-shuffle>隨機洗牌</button>
+                <button class="button button-secondary" type="button" data-nickname-unlock>解除全部鎖定</button>
+              </div>
+              <p class="nickname-lock-note" data-nickname-lock-note hidden>三段詞語都已鎖定，解除至少一段即可洗牌。</p>
+              <label class="nickname-preset">預設暱稱<select class="input" data-workshop-name></select></label>
+          </section>
+        </div>
       </div>
+      <footer class="workshop-footer">
+        <div><p class="workshop-hint">裝備套用於本次遊戲。</p><p class="workshop-status" role="status" hidden></p></div>
+        <div class="workshop-actions">
+          <button class="button button-secondary" type="button" data-scene-back data-audio-cue="none">取消並返回</button>
+          <button class="button button-primary" type="button" data-equip data-audio-cue="none">確認裝備</button>
+        </div>
+      </footer>
     </section>
     <section id="collection-view" class="view game-scene collection-view" aria-labelledby="collection-heading" hidden>
       <header class="scene-header">
@@ -218,9 +241,9 @@
             <div class="result-energy" aria-hidden="true"></div>
             <div class="result-particles" aria-hidden="true"><i></i><i></i><i></i><i></i><i></i><i></i></div>
             <img class="result-art" data-result-art alt="" hidden>
-            <img class="result-opponent" data-result-opponent alt="" width="1199" height="1312" hidden>
+            <img class="result-opponent" data-result-opponent alt="" width="820" height="897" hidden>
             <figure class="result-player">
-              <img data-result-robot alt="" width="1201" height="1310">
+              <img data-result-robot alt="" width="820" height="894">
               <figcaption data-result-name></figcaption>
             </figure>
           </div>
@@ -305,11 +328,11 @@
       <div class="battle-camera">
         <div class="fighter fighter-player" data-fighter="player">
           <span class="fighter-spark" aria-hidden="true"></span>
-          <div class="fighter-rig"><img class="fighter-art" data-player-art alt="" width="1201" height="1310"></div>
+          <div class="fighter-rig"><img class="fighter-art" data-player-art alt="" width="820" height="894"></div>
         </div>
         <div class="fighter fighter-computer" data-fighter="computer">
           <span class="fighter-spark" aria-hidden="true"></span>
-          <div class="fighter-rig"><img class="fighter-art" src="/assets/teachbot-art/robot-red.webp" alt="" width="1199" height="1312"></div>
+          <div class="fighter-rig"><img class="fighter-art" data-computer-art alt="" width="820" height="897"></div>
         </div>
         <div class="battle-effects" aria-hidden="true"></div>
       </div>

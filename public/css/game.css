@@ -197,6 +197,8 @@ body:not(.in-arena) {
 .login-hero .stage-platform { bottom: -13%; }
 .hangar .robot-stage { width: min(100%, 38rem); padding-bottom: 8%; }
 .hangar .robot-touch { width: clamp(13rem, 29vw, 25rem); max-width: 75%; }
+.hangar .robot-touch { aspect-ratio: 1201 / 1310; }
+.hangar .robot { height: 100%; object-fit: contain; object-position: center bottom; }
 .hangar .stage-platform { width: min(97%, 36rem); bottom: -15%; }
 .hangar-heading h1 { font-weight: 950; text-shadow: 0 3px var(--neon-violet-deep), var(--text-shadow); }
 .hangar-heading .greeting { margin-top: var(--space-2); font-size: clamp(1.15rem, 2vw, 1.5rem); }
@@ -229,6 +231,8 @@ body:not(.in-arena) {
 }
 .robot-name {
   border: 0;
+  max-width: 100%;
+  overflow-wrap: anywhere;
   min-width: 7rem;
   padding: var(--space-3) var(--space-5);
   background: linear-gradient(110deg, var(--tint-green), var(--neon-panel-light));

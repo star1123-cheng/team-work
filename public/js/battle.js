@@ -1,9 +1,10 @@
 import { api, MOCK_MODE } from './api.js';
 import { mockBattleState, mockComputerQuestions } from './mock-data.js';
-import { setRobotArt } from './ui/art.js';
+import { ART_PATH, setRobotArt } from './ui/art.js';
+import { formatRobotNickname } from './ui/nickname-catalog.js';
 import { audio } from './ui/audio-manager.js';
 import { withBusyButton } from './ui/components.js';
-import { createBattleEffects } from './ui/battle-effects.js';
+import { createBattleEffects, prepareBattleEffects } from './ui/battle-effects.js';
 import { createBattleResult } from './ui/battle-result.js';
 import { makeText, skillContents } from './ui/skill-card.js';
 
@@ -14,6 +15,19 @@ const phaseLabels = {
   answer: '輪到你作答',
   resolved: '作答結果',
 };
+
+let battleArt;
+
+export function prepareBattleArt() {
+  if (!battleArt) {
+    const backdrop = new Image();
+    backdrop.src = ART_PATH + 'arena-neon.webp';
+    const opponent = new Image();
+    setRobotArt(opponent, 'red');
+    battleArt = Promise.allSettled([backdrop, opponent, ...prepareBattleEffects()].map((image) => image.decode()));
+  }
+  return battleArt;
+}
 
 function createHealthDisplay(bar, value) {
   const segments = Array.from({ length: 5 }, () => makeText('span', 'health-segment', ''));
@@ -55,7 +69,7 @@ export function openBattlePreview(view, { profile, robot, questions, canReplay, 
   });
   const playerHealth = createHealthDisplay(el('player-hp'), el('player-value'));
   const computerHealth = createHealthDisplay(el('computer-hp'), el('computer-value'));
-  const playerName = robot.robotName || '我的機器人';
+  const playerName = formatRobotNickname(robot.robotName);
   const reducedMotion = matchMedia('(prefers-reduced-motion: reduce)');
   let session = 0;
   let disposed = false;
@@ -68,7 +82,8 @@ export function openBattlePreview(view, { profile, robot, questions, canReplay, 
   const records = [];
 
   el('player-name').textContent = playerName;
-  setRobotArt(el('player-art'), robot.robotSkin);
+  setRobotArt(el('player-art'), robot);
+  setRobotArt(el('computer-art'), 'red');
   const skillCards = questions.map((question) => {
     const card = document.createElement('article');
     card.className = 'battle-skill';
