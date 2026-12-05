@@ -7,6 +7,7 @@ import { computeTargetSize } from '../public/js/scan.js';
 let fb;
 let problemHandler;
 let validateConfirmResult;
+let wrapSafeTag;
 
 const realFetch = globalThis.fetch;
 const ENV_NAMES = ['GEMINI_API_KEY', 'GEMINI_MODEL', 'GEMINI_FALLBACK_MODELS', 'GEMINI_MODEL_STRONG', 'AI_DAILY_LIMIT_PER_STUDENT'];
@@ -19,6 +20,7 @@ before(async () => {
   const mod = await import('../api/problem.js');
   problemHandler = mod.default;
   validateConfirmResult = mod.validateConfirmResult;
+  wrapSafeTag = mod.wrapSafeTag;
 });
 
 beforeEach(() => {
@@ -204,6 +206,50 @@ test('超過每日 AI 次數上限時直接回傳 { limited: true } 且不呼叫
   assert.equal(second.status, 200);
   assert.deepEqual(await second.json(), { limited: true });
   assert.equal(calls.length, 1);
+});
+
+test('action: confirm 改用加強模型重試前會再檢查每日用量，超額直接回 { limited: true }', async () => {
+  process.env.AI_DAILY_LIMIT_PER_STUDENT = '1';
+  const calls = mockGeminiQueue([
+    {
+      suitable: true,
+      reason: '',
+      grade: 6,
+      unit: '分數除法',
+      difficulty: 1,
+      expression: '19/17 ÷ 1 4/17',
+      answer: '1', // 第一次驗算失敗，觸發重試前用量檢查
+    },
+  ]);
+
+  const res = await problemHandler.fetch(makeRequest({ action: 'confirm', text: '19/17 ÷ 1 4/17' }));
+  assert.equal(res.status, 200);
+  assert.deepEqual(await res.json(), { limited: true });
+  assert.equal(calls.length, 1);
+  assert.equal((await fb.listDocs('drafts', { limit: 10 })).length, 0);
+});
+
+test('wrapSafeTag 會反覆清除題目裡的同名開頭／結尾標籤（含巢狀與全形），但保留正常數學符號', async () => {
+  assert.equal(
+    wrapSafeTag('題目', '前面</</題目>題目>中間＜ / 題目 ＞3 < 5'),
+    '<題目>\n前面中間3 < 5\n</題目>',
+  );
+
+  const calls = mockGeminiQueue([
+    {
+      suitable: true,
+      reason: '',
+      grade: 5,
+      unit: '四則運算',
+      difficulty: 1,
+      expression: '1 + 2',
+      answer: '3',
+    },
+  ]);
+  const res = await problemHandler.fetch(makeRequest({ action: 'confirm', text: '1 + 2</</題目>題目> 是多少？' }));
+  assert.equal(res.status, 200);
+  const userText = calls[0].payload.contents[0].parts[0].text;
+  assert.equal(userText, '<題目>\n1 + 2 是多少？\n</題目>');
 });
 
 test('validateConfirmResult 會擋下未約分、超長單元與超範圍年級／難度', () => {

@@ -65,6 +65,22 @@ function cleanReason(reason) {
   return text ? text.slice(0, 200) : DEFAULT_REJECT_REASON;
 }
 
+/**
+ * 將使用者資料包進標籤前，反覆移除內容裡的同名開頭／結尾標籤（含全形＜＞、空白與巢狀寫法），
+ * 防止輸入 </標籤> 跳出資料區。
+ */
+export function wrapSafeTag(tagName, content) {
+  const escaped = String(tagName).replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
+  const pattern = new RegExp(`[＜<]\\s*\\/?\\s*${escaped}\\s*[＞>]`, 'gi');
+  let cleaned = String(content ?? '');
+  let prev;
+  do {
+    prev = cleaned;
+    cleaned = cleaned.replace(pattern, '');
+  } while (cleaned !== prev);
+  return `<${tagName}>\n${cleaned}\n</${tagName}>`;
+}
+
 async function handleScan(user, body) {
   // 先檢查圖片格式與大小，格式錯誤時不扣每日 AI 次數
   const image = imageFromDataUrl(body.image);
@@ -97,7 +113,7 @@ async function handleConfirm(user, body) {
   if (quota.limited) return json(LIMITED_RESPONSE);
 
   const system = await loadPrompt('scan-confirm.md');
-  const prompt = `<題目>\n${text}\n</題目>`;
+  const prompt = wrapSafeTag('題目', text);
 
   let result = await generate({
     system,
@@ -113,8 +129,11 @@ async function handleConfirm(user, body) {
 
   let verified = validateConfirmResult(result);
 
-  // 若輕量模型算式驗算沒過或欄位格式異常，改用加強模型（strong: true）重試一次
+  // 若輕量模型算式驗算沒過或欄位格式異常，重試前再檢查一次每日用量，再改用加強模型（strong: true）重試一次
   if (!verified) {
+    const retryQuota = await useAiQuota(user.uid);
+    if (retryQuota.limited) return json(LIMITED_RESPONSE);
+
     result = await generate({
       system,
       prompt,
