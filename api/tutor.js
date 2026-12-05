@@ -5,6 +5,7 @@
 //   - 學生答案對錯一律由 api/_lib/answer.js 程式比對，不交給 AI 判斷。
 //   - 每次呼叫 Gemini 前必須先經過 useAiQuota() 檢查每日用量。
 //   - 連續卡關 3 次時觸發「示範一步」，並重置卡關計數；絕不把最終答案送進 AI 提示詞或前端回應。
+//   - AI 回覆送回前端前，一律由程式檢查是否包含與正解相等的數值，若有則攔截改回安全引導語。
 
 import { createHandler, readJson, json, HttpError } from './_lib/http.js';
 import { verifyUser, getDoc, updateDoc } from './_lib/firebase.js';
@@ -16,10 +17,49 @@ const MAX_MESSAGE_LENGTH = 500;
 const MAX_HISTORY_TURNS = 12;
 const STUCK_DEMO_THRESHOLD = 3;
 const SOLVED_REPLY = '答對了！你靠自己想通了這一題，好厲害！按下「我學會了」，去挑戰笨笨機器人吧！';
+export const SAFE_HINT_REPLY =
+  '我們一步一步來想喔！先看看題目給了哪些條件，想想看這一步應該用加、減、乘還是除來算呢？';
+export const SAFE_DEMO_FALLBACK_REPLY =
+  '沒關係，我們先把注意力放在第一步要怎麼列算式，不用急著算出結果！先想想看要用哪兩個數字開始算呢？';
 
 const LEADING_ANSWER_PREFIX = /^(?:答案(?:是|為)?|答[:：]?|我覺得(?:是|為)?|應該是|是|＝|=)\s*/;
 const TRAILING_UNIT_SUFFIX =
   /\s*(?:平方公分|平方公尺|平方公里|立方公分|立方公尺|公分|公尺|公里|公升|毫升|公斤|公克|分鐘|小時|秒鐘|公畝|公頃|元|塊|包|人|位|個|瓶|盒|條|本|顆|枝|棵|倍|度|袋|張|頁|次|天|時|分|秒|cm2|m2|cm|km|kg|ml|m|g|l)?[。！!？?]*$/i;
+
+/**
+ * 將使用者資料包進標籤前，反覆移除內容裡的同名開頭／結尾標籤（含全形＜＞、空白與巢狀寫法），
+ * 防止輸入 </標籤> 跳出資料區。
+ */
+export function wrapSafeTag(tagName, content) {
+  const escaped = String(tagName).replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
+  const pattern = new RegExp(`[＜<]\\s*\\/?\\s*${escaped}\\s*[＞>]`, 'gi');
+  let cleaned = String(content ?? '');
+  let prev;
+  do {
+    prev = cleaned;
+    cleaned = cleaned.replace(pattern, '');
+  } while (cleaned !== prev);
+  return `<${tagName}>\n${cleaned}\n</${tagName}>`;
+}
+
+/**
+ * 檢查 AI 回覆裡是否出現與正確答案數值相等的數字（整數、小數、分數、帶分數與全形寫法），
+ * 防止引導機器人無意間洩漏答案。
+ */
+export function containsLeakedAnswer(reply, correctAnswer) {
+  if (!reply || !correctAnswer || parseAnswer(correctAnswer) === null) return false;
+
+  const normalized = String(reply)
+    .replace(/[０-９]/g, (c) => String.fromCharCode(c.charCodeAt(0) - 0xfee0))
+    .replace(/[／]/g, '/')
+    .replace(/[．]/g, '.')
+    .replace(/[－−–—]/g, '-')
+    .replace(/(\d+)\s*又\s*(\d+\s*\/\s*\d+)/g, '$1 $2');
+
+  // 最長優先：先抓帶分數，再抓分數，最後抓小數與整數
+  const candidates = normalized.match(/-?\d+\s+\d+\s*\/\s*\d+|-?\d+\s*\/\s*\d+|-?\d+(?:\.\d+)?/g) ?? [];
+  return candidates.some((token) => compareAnswer(token, correctAnswer));
+}
 
 /**
  * 程式比對學生輸入是否等於正確答案（不使用 eval，不交給 AI 判斷）。
@@ -45,7 +85,6 @@ function buildContextHistory(draft, prevHistory) {
 
   // 只提供題目與參考算式，不把最終答案寫入提示詞，降低洩題風險
   const contextLines = [
-    '<題目資訊>',
     `題目：${draft.text}`,
     `年級：${safeGrade}`,
     `單元：${safeUnit}`,
@@ -53,10 +92,9 @@ function buildContextHistory(draft, prevHistory) {
   if (safeExpr) {
     contextLines.push(`參考算式（僅供規劃引導步驟，絕不可直接算出並說出最終答案）：${safeExpr}`);
   }
-  contextLines.push('</題目資訊>');
 
   const base = [
-    { role: 'user', text: contextLines.join('\n') },
+    { role: 'user', text: wrapSafeTag('題目資訊', contextLines.join('\n')) },
     { role: 'model', text: '好的，我會一次只問一個問題引導學生思考，絕不直接給出最終答案。' },
   ];
 
@@ -125,9 +163,7 @@ export default createHandler(async (request) => {
     `<引導狀態>連續卡關次數：${nextStuck}；示範一步模式：${
       demoStep ? '開啟（請先安撫學生並只示範第一步，仍不可說出最終答案）' : '關閉（一次只問一個簡短引導問題）'
     }</引導狀態>`,
-    '<學生訊息>',
-    message,
-    '</學生訊息>',
+    wrapSafeTag('學生訊息', message),
   ].join('\n');
 
   const rawReply = await generate({
@@ -136,7 +172,12 @@ export default createHandler(async (request) => {
     prompt,
     temperature: 0.4,
   });
-  const reply = String(rawReply ?? '').trim();
+  let reply = String(rawReply ?? '').trim();
+
+  // 3. 送回前端前由程式檢查有沒有洩漏答案；若洩漏則攔截改回安全引導語
+  if (!reply || containsLeakedAnswer(reply, draft.answer)) {
+    reply = demoStep ? SAFE_DEMO_FALLBACK_REPLY : SAFE_HINT_REPLY;
+  }
 
   const nextHistory = [
     ...prevHistory,

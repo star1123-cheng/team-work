@@ -63,6 +63,7 @@ export function createTutorView(container, { onSolved, onBack } = {}) {
   const { signal } = events;
   let activeDraft = null;
   let isSolved = false;
+  let isSending = false;
 
   const root = makeEl('section', 'game-card view');
   root.hidden = true;
@@ -164,16 +165,23 @@ export function createTutorView(container, { onSolved, onBack } = {}) {
   }
 
   function syncSendState() {
-    sendBtn.disabled = isSolved || !activeDraft || !input.value.trim();
+    sendBtn.disabled = isSending || isSolved || !activeDraft || !input.value.trim();
+  }
+
+  function setControlsLocked(locked) {
+    input.disabled = locked || isSolved;
+    hintBtn.disabled = locked || isSolved;
+    sendBtn.disabled = locked || isSolved || !activeDraft || !input.value.trim();
   }
 
   async function sendMessage(text, triggerBtn) {
     const clean = String(text ?? '').trim();
-    if (!clean || !activeDraft || isSolved) return;
+    if (isSending || !clean || !activeDraft || isSolved) return;
+    isSending = true;
     clearStatus();
     appendMessage('user', clean);
     input.value = '';
-    syncSendState();
+    setControlsLocked(true);
 
     try {
       const res = await withBusyButton(triggerBtn, '思考中…', () => api.tutor(activeDraft.draftId, clean));
@@ -186,17 +194,16 @@ export function createTutorView(container, { onSolved, onBack } = {}) {
 
       if (res?.solved === true) {
         isSolved = true;
-        input.disabled = true;
-        hintBtn.disabled = true;
-        syncSendState();
         solvedBox.hidden = false;
         learnedBtn.focus();
-      } else {
-        input.focus();
       }
     } catch (err) {
       const msg = err instanceof ApiError ? err.message : '引導機器人暫時沒有回應，請再試一次。';
       showStatus(createNotice(msg, { error: true }));
+    } finally {
+      isSending = false;
+      setControlsLocked(false);
+      if (!isSolved) input.focus();
     }
   }
 
@@ -233,14 +240,13 @@ export function createTutorView(container, { onSolved, onBack } = {}) {
   function reset() {
     activeDraft = null;
     isSolved = false;
+    isSending = false;
     problemSlot.replaceChildren();
     chatLog.replaceChildren();
     clearStatus();
     input.value = '';
-    input.disabled = false;
-    hintBtn.disabled = false;
+    setControlsLocked(false);
     solvedBox.hidden = true;
-    syncSendState();
   }
 
   return {
