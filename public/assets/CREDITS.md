@@ -8,7 +8,17 @@
 
 17 張原始 PNG 和優化前的 18 張 WebP 分別備份於專案外的 `TeachBot-original-assets/`、`TeachBot-WebP-backup/`。製作紀錄見 [素材說明](teachbot-art/ASSET-README.txt)，詳見 [圖片盤點與容量](ASSET-INVENTORY.md)。
 
-第 11-1 階段的 7 張透明 WebP 位於 `robots/`，由組員余○靜提供。原始檔案沿用於角色資料設定，未重新編碼或另外改色。角色與檔案對照見 [新角色素材說明](robots/README.md)。
+第 11-1 階段新增以下 7 張透明 WebP。專案成員余○靜規劃角色設計，使用 OpenAI ChatGPT 圖像生成工具產出素材，並負責挑選及確認成品。
+
+- `robots/robot-dragon.webp`
+- `robots/robot-rabbit.webp`
+- `robots/robot-shadow.webp`
+- `robots/robot-angel.webp`
+- `robots/robot-titan.webp`
+- `robots/robot-cat.webp`
+- `robots/robot-cosmic.webp`
+
+這些素材用於 TeachBot Arena 專案，使用時須遵守適用的 OpenAI 服務條款及相關第三方權利規範。原始 WebP 沿用於角色資料設定，角色與檔案對照見 [新角色素材說明](robots/README.md)。
 
 字型使用裝置的系統字型。
 
