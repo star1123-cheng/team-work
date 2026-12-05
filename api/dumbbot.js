@@ -18,7 +18,7 @@
 
 import { createHandler, readJson, json, HttpError } from './_lib/http.js';
 import { verifyUser, getDoc, updateDoc, runBatch, SERVER_TIME } from './_lib/firebase.js';
-import { generate, loadPrompt } from './_lib/gemini.js';
+import { generate, loadPrompt, wrapTag } from './_lib/gemini.js';
 import { useAiQuota, LIMITED_RESPONSE } from './_lib/usage.js';
 import { compareAnswer } from './_lib/answer.js';
 
@@ -97,11 +97,11 @@ async function challenge(user, draftId) {
 async function generateSolutions(draft) {
   const system = await loadPrompt('dumbbot-challenge.md');
   const prompt = [
-    `<題目>${draft.text}</題目>`,
-    `<年級>${draft.grade ?? ''}</年級>`,
-    `<單元>${draft.unit ?? ''}</單元>`,
-    `<正確答案>${draft.answer}</正確答案>`,
-    `<算式>${draft.expression ?? ''}</算式>`,
+    wrapTag('題目', draft.text),
+    wrapTag('年級', draft.grade),
+    wrapTag('單元', draft.unit),
+    wrapTag('正確答案', draft.answer),
+    wrapTag('算式', draft.expression),
   ].join('\n');
 
   for (let i = 0; i < CHALLENGE_TRIES; i += 1) {
@@ -159,10 +159,10 @@ async function judge(user, draftId, choice, explanation) {
 
   const system = await loadPrompt('dumbbot-judge.md');
   const prompt = [
-    `<題目>${draft.text}</題目>`,
-    `<錯誤解法>${draft.dumbbotOptions[draft.wrongOption]}</錯誤解法>`,
-    `<迷思概念>${draft.misconception ?? ''}</迷思概念>`,
-    `<學生的說明>${clean}</學生的說明>`,
+    wrapTag('題目', draft.text),
+    wrapTag('錯誤解法', draft.dumbbotOptions[draft.wrongOption]),
+    wrapTag('迷思概念', draft.misconception),
+    wrapTag('學生的說明', clean),
     `這是第 ${attemptNo} 次說明，最多 ${MAX_ATTEMPTS} 次${attemptNo >= MAX_ATTEMPTS ? '（最後一次）' : ''}。`,
   ].join('\n');
   const result = await generate({ system, prompt, json: true, schema: JUDGE_SCHEMA, temperature: 0.2 });

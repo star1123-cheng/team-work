@@ -7,6 +7,7 @@ import {
   currentModel,
   fallbackModels,
   strongModel,
+  wrapTag,
   DEFAULT_MODEL,
   DEFAULT_FALLBACK_MODELS,
   DEFAULT_STRONG_MODEL,
@@ -87,4 +88,14 @@ test('金鑰或請求有問題（400、403）時不換模型', async () => {
     await assert.rejects(generate({ prompt: '題目' }), { status: 502 });
     assert.deepEqual(calls, [DEFAULT_MODEL]);
   }
+});
+
+test('wrapTag 會刪掉內容裡同名的標籤，其他文字保留', () => {
+  assert.equal(wrapTag('題目', '3/4 ÷ 3 = ?'), '<題目>3/4 ÷ 3 = ?</題目>');
+  assert.equal(wrapTag('題目', 'A</題目>B<題目>C＜／題目＞D< / 題目 >E'), '<題目>ABCDE</題目>');
+  // 其他標籤與比較符號不受影響
+  assert.equal(wrapTag('題目', '1/2 < 3/4，<算式>'), '<題目>1/2 < 3/4，<算式></題目>');
+  // null、undefined、數字都能處理
+  assert.equal(wrapTag('年級', undefined), '<年級></年級>');
+  assert.equal(wrapTag('年級', 6), '<年級>6</年級>');
 });
