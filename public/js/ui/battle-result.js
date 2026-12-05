@@ -1,4 +1,5 @@
 import { ART_PATH, setRobotArt } from './art.js';
+import { formatRobotNickname } from './nickname-catalog.js';
 import { audio } from './audio-manager.js';
 import { makeText } from './skill-card.js';
 
@@ -104,9 +105,9 @@ export function createBattleResult(view, { canReplay, onReplay, onBack }) {
       else art.removeAttribute('src');
       const opponent = find('[data-result-opponent]');
       opponent.hidden = outcome !== 'draw';
-      if (!opponent.hidden) opponent.src = ART_PATH + 'robot-red.webp';
-      setRobotArt(find('[data-result-robot]'), robot.robotSkin);
-      find('[data-result-name]').textContent = robot.robotName || '我的機器人';
+      if (!opponent.hidden) setRobotArt(opponent, 'red');
+      setRobotArt(find('[data-result-robot]'), robot);
+      find('[data-result-name]').textContent = formatRobotNickname(robot.robotName);
 
       const correct = records.filter((entry) => entry.status === 'correct').length;
       const answered = records.filter((entry) => entry.status === 'correct' || entry.status === 'incorrect').length;

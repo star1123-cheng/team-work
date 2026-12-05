@@ -1,9 +1,10 @@
-import { ROBOT_SKINS } from '../mock-data.js';
+import { resolveRobotArt } from './robot-catalog.js';
 
 export const ART_PATH = '/assets/teachbot-art/';
 
-export function setRobotArt(image, skin) {
-  const selected = ROBOT_SKINS.includes(skin) ? skin : 'blue';
-  image.src = `${ART_PATH}robot-${selected}.webp`;
-  image.dataset.skin = selected;
+export function setRobotArt(image, selection) {
+  const { id, skin, src } = resolveRobotArt(selection);
+  image.src = src;
+  image.dataset.robotId = id;
+  image.dataset.skin = skin;
 }

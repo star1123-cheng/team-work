@@ -1,5 +1,7 @@
 import { ART_PATH } from './art.js';
+import { getRobotEffectAnchor } from './robot-catalog.js';
 import { audio } from './audio-manager.js';
+import { getEffectMode, getEffectSetting, setEffectSetting } from './effect-preferences.js';
 
 const effectFiles = {
   lightning: 'vfx-lightning.webp',
@@ -13,7 +15,17 @@ const attackTiming = {
   reduced: { launch: 80, contact: 240, lightningEnd: 500, impactEnd: 560 },
 };
 const warmedArt = new Map();
-let setting = 'full';
+
+export function prepareBattleEffects() {
+  return Object.values(effectFiles).map((file) => {
+    if (!warmedArt.has(file)) {
+      const image = new Image();
+      image.src = ART_PATH + file;
+      warmedArt.set(file, image);
+    }
+    return warmedArt.get(file);
+  });
+}
 
 /** 演出使用既有事件。回呼只用於呈現已確定的狀態與恢復操作。 */
 export function createBattleEffects(stage, { select, note }) {
@@ -22,16 +34,10 @@ export function createBattleEffects(stage, { select, note }) {
   const cue = stage.querySelector('.battle-cue');
   const rigs = new Map([...stage.querySelectorAll('[data-fighter]')]
     .map((fighter) => [fighter.dataset.fighter, fighter.querySelector('.fighter-rig')]));
-  for (const file of Object.values(effectFiles)) {
-    if (!warmedArt.has(file)) {
-      const image = new Image();
-      image.src = ART_PATH + file;
-      warmedArt.set(file, image);
-    }
-  }
+  prepareBattleEffects();
 
   const motion = matchMedia('(prefers-reduced-motion: reduce)');
-  const getMode = () => motion.matches ? 'reduced' : setting;
+  const getMode = getEffectMode;
   let sequence;
   let cueAnimation;
   let cueTimer;
@@ -107,7 +113,7 @@ export function createBattleEffects(stage, { select, note }) {
 
   function syncMode() {
     const mode = getMode();
-    select.value = setting;
+    select.value = getEffectSetting();
     stage.dataset.effectMode = mode;
     note.textContent = mode === 'reduced' ? '已依系統設定減少動態效果。' : '';
     note.classList.toggle('visually-hidden', mode !== 'reduced');
@@ -116,7 +122,7 @@ export function createBattleEffects(stage, { select, note }) {
   }
 
   function changeSetting() {
-    setting = select.value;
+    setEffectSetting(select.value);
     syncMode();
   }
   select.addEventListener('change', changeSetting);
@@ -130,9 +136,11 @@ export function createBattleEffects(stage, { select, note }) {
     const ratio = art.naturalWidth / art.naturalHeight || 1201 / 1310;
     const height = Math.min(rect.height, rect.width / ratio);
     const width = height * ratio;
+    const { x, y } = getRobotEffectAnchor(art.dataset.robotId);
+    const horizontal = side === 'computer' ? 1 - x : x;
     return {
-      x: rect.left + rect.width / 2 - bounds.left,
-      y: rect.bottom - height * .48 - bounds.top,
+      x: rect.left + (rect.width - width) / 2 + width * horizontal - bounds.left,
+      y: rect.bottom - height * (1 - y) - bounds.top,
       width,
     };
   }
