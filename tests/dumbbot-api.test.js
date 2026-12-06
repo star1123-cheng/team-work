@@ -40,6 +40,23 @@ let geminiCalls = 0;
 let geminiPrompts = [];
 // 設定後，假的 Gemini 會等到指定數量的請求都到齊才一起回覆，用來模擬「同時送出」
 let geminiBarrier = null;
+// 設定後，「下一次」呼叫假的 Gemini 會停在這裡，等測試放行才回覆（模擬 AI 想很久）
+let geminiHold = null;
+
+function hold() {
+  let release;
+  const promise = new Promise((resolve) => {
+    release = resolve;
+  });
+  return { promise, release };
+}
+
+/** 等到假的 Gemini 被呼叫了 count 次 */
+async function waitForGeminiCalls(count) {
+  // 讀提示詞檔案需要一點時間，最多等 3 秒
+  for (let waited = 0; waited < 3000 && geminiCalls < count; waited += 5) await new Promise((r) => setTimeout(r, 5));
+  assert.ok(geminiCalls >= count, `Gemini 應該被呼叫 ${count} 次`);
+}
 
 function barrier(count) {
   let arrived = 0;
@@ -68,6 +85,9 @@ before(async () => {
     geminiPrompts.push(contents.at(-1).parts.map((part) => part.text ?? '').join(''));
     const reply = geminiReplies.shift();
     if (geminiBarrier) await geminiBarrier.arrive();
+    const waiting = geminiHold;
+    geminiHold = null;
+    if (waiting) await waiting.promise;
     if (reply === undefined) throw new Error('測試沒有準備 Gemini 的回覆');
     return Response.json({ candidates: [{ content: { parts: [{ text: JSON.stringify(reply) }] } }] });
   };
@@ -81,6 +101,7 @@ beforeEach(async () => {
   geminiCalls = 0;
   geminiPrompts = [];
   geminiBarrier = null;
+  geminiHold = null;
   await fb.setDoc('drafts', 'd1', DRAFT);
 });
 
@@ -191,6 +212,31 @@ test('挑戰：終值看不懂、或解法文字和終值對不起來的解法�
     ),
     true,
   );
+});
+
+test('挑戰：解法文字的負號、.5 這種小數、減號與句號都能正確核對', async () => {
+  const { endsWithValue, isGoodChallenge } = await import('../api/dumbbot.js');
+  const isGood = (patch) => isGoodChallenge({ ...GOOD_CHALLENGE, ...patch }, '1/4');
+  const { parseAnswer } = await import('../api/_lib/answer.js');
+  const ends = (text, value) => endsWithValue(text, parseAnswer(value));
+
+  // 負號不能被忽略：文字寫 -1/4，就不等於 1/4
+  assert.equal(ends('3/4 ÷ 3 = -1/4，每人分到 -1/4 公升。', '1/4'), false);
+  assert.equal(ends('答案是 -1/4。', '-1/4'), true);
+  assert.equal(ends('共 -1 1/2 公尺', '-3/2'), true);
+  // .5 這種小數寫法
+  assert.equal(ends('1 ÷ 2 = .5，答案是 .5 公尺。', '0.5'), true);
+  // 減號不是負號
+  assert.equal(ends('1 - 3/4 = 1/4，剩下 1/4 公升。', '1/4'), true);
+  assert.equal(ends('1-3/4=1/4', '1/4'), true);
+  assert.equal(ends('(1-3/4) = 1/4', '1/4'), true);
+  assert.equal(ends('５－３＝２，答案２', '2'), true);
+  // 句號後面接數字，不會被讀成小數（3。1/4）或帶分數（3 1/4）
+  assert.equal(ends('先算 3/4 ÷ 3。1/4 公升就是答案', '1/4'), true);
+
+  // 放回完整檢查：正確解法文字寫成 -1/4 時不採用
+  const patch = { correctSolution: '3/4 ÷ 3 = 3/4 × 1/3 = -1/4，每人分到 -1/4 公升。' };
+  assert.equal(isGood(patch), false);
 });
 
 test('挑戰：AI 的錯誤解法終值看不懂時會重試', async () => {
@@ -333,6 +379,32 @@ test('同時送出兩次說明、兩次都通過：只收錄一題，兩邊拿�
   assert.deepEqual(second.data, first.data);
   assert.equal((await fb.listDocs('questions', { limit: 10 })).length, 1);
   assert.deepEqual(await fb.getDoc('answers', 'q_d1'), { answer: '1/4', expression: '3/4 ÷ 3' });
+  assert.equal(await fb.getDoc('drafts', 'd1'), null);
+});
+
+test('最後一次說明還在等 AI 時，另一個請求換了新的一輪：說明通過仍然收錄', async () => {
+  const wrong = await startChallenge();
+  await fb.updateDoc('drafts', 'd1', { judgeAttempts: 2 });
+
+  // 第三次說明：AI 想很久
+  const thinking = hold();
+  geminiHold = thinking;
+  geminiReplies.push({ pass: true, feedback: '笨笨懂了！' });
+  const judging = call({ action: 'judge', draftId: 'd1', choice: wrong, explanation: '除以 3 要乘以 1/3' });
+  await waitForGeminiCalls(2); // 1 次挑戰 + 1 次評判
+
+  // 這時機會已經扣到 3 次，另一個分頁按了「再挑戰一次」，換成新的一輪
+  geminiReplies.push(OTHER_CHALLENGE);
+  const again = await call({ action: 'challenge', draftId: 'd1' });
+  assert.equal(again.status, 200);
+  assert.equal((await fb.getDoc('drafts', 'd1')).misconception, OTHER_CHALLENGE.misconception);
+
+  // AI 回覆通過：照常收錄，迷思概念記錄學生實際說明的那一輪
+  thinking.release();
+  const { status, data } = await judging;
+  assert.equal(status, 200);
+  assert.deepEqual(data, { pass: true, feedback: '笨笨懂了！', questionId: 'q_d1' });
+  assert.equal((await fb.getDoc('questions', 'q_d1')).misconception, GOOD_CHALLENGE.misconception);
   assert.equal(await fb.getDoc('drafts', 'd1'), null);
 });
 

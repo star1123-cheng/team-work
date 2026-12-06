@@ -103,6 +103,42 @@ test('交易：先讀後寫、同時很多個也不會算錯、失敗時全部�
   assert.equal(await addOne(), 11);
 });
 
+test('交易：寫入前會依前面的寫入推算文件在不在；失敗時不動到其他資料', async () => {
+  fb.resetFakeDb();
+  await fb.setDoc('usage', 'u1', { count: 1 });
+
+  // 同一個交易裡先 set 再 update：可以
+  await fb.runTransaction(async (tx) => {
+    tx.set('drafts', 'd3', { judgeAttempts: 0 });
+    tx.update('drafts', 'd3', { judgeAttempts: 1 });
+  });
+  assert.deepEqual(await fb.getDoc('drafts', 'd3'), { judgeAttempts: 1 });
+
+  // 先 delete 再 update：update 的文件已經不在，整個交易都不寫
+  await assert.rejects(
+    fb.runTransaction(async (tx) => {
+      tx.set('questions', 'q2', { text: '題目' });
+      tx.delete('drafts', 'd3');
+      tx.update('drafts', 'd3', { judgeAttempts: 2 });
+    }),
+    { status: 404 },
+  );
+  assert.equal(await fb.getDoc('questions', 'q2'), null);
+  assert.deepEqual(await fb.getDoc('drafts', 'd3'), { judgeAttempts: 1 });
+
+  // 交易失敗時只是不寫，不會把整個假資料庫還原，其他資料（例如 AI 用量）都還在
+  await Promise.all([
+    assert.rejects(
+      fb.runTransaction(async (tx) => {
+        tx.update('drafts', 'nope', { judgeAttempts: 1 });
+      }),
+      { status: 404 },
+    ),
+    fb.incrementWithLimit('usage', 'u1', 'count', 10),
+  ]);
+  assert.deepEqual(await fb.getDoc('usage', 'u1'), { count: 2 });
+});
+
 test('不認得的集合名稱、奇怪的文件編號會被擋下', async () => {
   await assert.rejects(fb.getDoc('secrets', 'a'), /不認得的集合名稱/);
   await assert.rejects(fb.getDoc('drafts', '../users/x'), { status: 400 });

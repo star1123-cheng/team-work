@@ -302,7 +302,7 @@ export async function runTransaction(fn) {
 }
 
 async function runFakeTransaction(fn) {
-  const writes = [];
+  const writes = []; // { type, collection, id, data, merge }
   const tx = {
     async get(collection, id) {
       if (writes.length > 0) throw new Error('交易裡的 tx.get 要寫在所有寫入前面');
@@ -310,28 +310,41 @@ async function runFakeTransaction(fn) {
     },
     set(collection, id, data, { merge = false } = {}) {
       checkPath(collection, id);
-      writes.push(() => setDoc(collection, id, data, { merge }));
+      writes.push({ type: 'set', collection, id, data: prepareFake(data), merge });
     },
     update(collection, id, data) {
       checkPath(collection, id);
-      writes.push(() => updateDoc(collection, id, data));
+      writes.push({ type: 'update', collection, id, data: prepareFake(data) });
     },
     delete(collection, id) {
       checkPath(collection, id);
-      writes.push(() => deleteDoc(collection, id));
+      writes.push({ type: 'delete', collection, id });
     },
   };
   const result = await fn(tx);
-  // 某個寫入失敗（例如 update 的文件不存在）時，和 Firestore 一樣整個交易都不寫：先備份，失敗就還原
-  const snapshot = new Map([...fakeStore].map(([name, col]) => [name, new Map(col)]));
-  try {
-    for (const write of writes) await write();
-  } catch (err) {
-    fakeStore.clear();
-    for (const [name, col] of snapshot) fakeStore.set(name, col);
-    throw err;
-  }
+  commitFakeWrites(writes);
   return result;
+}
+
+/**
+ * 假資料庫交易的寫入：先檢查全部都能成功（例如 update 的文件要存在），再一次寫進去。
+ * 檢查和寫入之間沒有 await，不會有其他請求插進來；失敗時一筆都不寫，
+ * 也不需要「整份還原」（整份還原會把其他請求剛寫好的資料一起蓋掉）。
+ */
+function commitFakeWrites(writes) {
+  const exists = new Map(); // 「集合/編號」→ 依前面的寫入推算，文件此時是否存在
+  for (const op of writes) {
+    const key = `${op.collection}/${op.id}`;
+    const present = exists.has(key) ? exists.get(key) : fakeCollection(op.collection).has(op.id);
+    if (op.type === 'update' && !present) throw new HttpError(404, '找不到資料');
+    exists.set(key, op.type !== 'delete');
+  }
+  for (const op of writes) {
+    const col = fakeCollection(op.collection);
+    if (op.type === 'set') col.set(op.id, op.merge ? { ...(col.get(op.id) ?? {}), ...op.data } : op.data);
+    if (op.type === 'update') col.set(op.id, { ...col.get(op.id), ...op.data });
+    if (op.type === 'delete') col.delete(op.id);
+  }
 }
 
 /**

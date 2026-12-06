@@ -166,12 +166,17 @@ export function isGoodChallenge(result, answer) {
   return endsWithValue(result.correctSolution, correctFinal) && endsWithValue(result.wrongSolution, wrongFinal);
 }
 
-// 解法文字裡的數字：帶分數 1 1/2、分數 3/4、小數 0.25、整數 12（依序比對，先比長的寫法）
-const NUMBER_IN_TEXT = /\d+ \d+ ?\/ ?\d+|\d+ ?\/ ?\d+|\d+(?:\.\d+)?/g;
+// 解法文字裡的數字：帶分數 1 1/2、分數 3/4、小數 0.25 或 .5、整數 12（依序比對，先比長的寫法）。
+// 負號：「-」緊貼在數字前、而且前面不是數字或右括號時才算負號，
+// 所以「-1/4」是負數，「3/4 - 1/2」「1-3/4」裡的「-」仍然是減號。
+const NUMBER_IN_TEXT = /(?:(?<![\d)])-)?(?:\d+ \d+ ?\/ ?\d+|\d+ ?\/ ?\d+|\d*\.\d+|\d+)/g;
 
 /** 解法文字裡最後出現的數字是否等於 value（提示詞要求最後一句寫答案，答案後面不再寫數字） */
-function endsWithValue(solution, value) {
-  const numbers = normalizeText(solution).match(NUMBER_IN_TEXT);
+export function endsWithValue(solution, value) {
+  // 句號先換成逗號：normalizeText 會把「。」當成小數點，「÷ 3。1/4」會被誤讀成「3.1/4」；
+  // 換成空格也不行，「3 1/4」會被當成帶分數
+  const text = normalizeText(String(solution ?? '').replace(/。/g, '，'));
+  const numbers = text.match(NUMBER_IN_TEXT);
   const last = numbers ? parseAnswer(numbers.at(-1)) : null;
   return last !== null && rationalEquals(last, value);
 }
@@ -263,6 +268,7 @@ async function askJudge(draft, explanation, attemptNo) {
 /**
  * 通過：收錄進題庫（寫 questions、寫 answers、刪草稿），回傳 questionId。
  * 題目編號由草稿編號決定；在交易裡先確認還沒收錄，同時送出兩次也只會收錄一次、不會覆寫。
+ * 評判期間就算解法被換成新的一輪，通過的說明仍然算數。
  */
 function collectQuestion(user, draftId, draft) {
   const questionId = `q_${draftId}`;
@@ -274,8 +280,10 @@ function collectQuestion(user, draftId, draft) {
       return questionId; // 另一個請求剛剛已經收錄好了
     }
     if (!current || current.ownerUid !== user.uid) throw new HttpError(404, '找不到這一題，請重新上傳題目');
-    if (!sameRound(current, draft)) throw new HttpError(409, ROUND_CHANGED);
 
+    // 等 AI 評判時，另一個請求可能已經按了「再挑戰一次」換成新的一輪；
+    // 學生確實教會了笨笨，所以照常收錄。題目與答案不會因為換一輪而改變，
+    // 迷思概念則記錄學生實際說明的那一輪（draft 是評判前讀到的草稿）。
     tx.set('questions', questionId, {
       ownerUid: user.uid,
       classId: user.classId,
@@ -283,7 +291,7 @@ function collectQuestion(user, draftId, draft) {
       grade: current.grade,
       unit: current.unit,
       difficulty: current.difficulty,
-      misconception: current.misconception ?? '',
+      misconception: draft.misconception ?? '',
       createdAt: SERVER_TIME,
     });
     tx.set('answers', questionId, { answer: current.answer, expression: current.expression ?? '' });
