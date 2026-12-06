@@ -1,0 +1,7 @@
+[
+  { "questionId": "cpu_t01", "text": "測試題：2.4 × 3 = ?", "grade": 5, "unit": "小數乘法", "difficulty": 1, "answer": "7.2" },
+  { "questionId": "cpu_t02", "text": "測試題：3/4 ÷ 3 = ?", "grade": 6, "unit": "分數除法", "difficulty": 2, "answer": "1/4" },
+  { "questionId": "cpu_t03", "text": "測試題：1 1/2 + 1/4 = ?", "grade": 5, "unit": "分數加減", "difficulty": 3, "answer": "1 3/4" },
+  { "questionId": "cpu_bad_difficulty", "text": "難度錯誤的題目", "grade": 5, "unit": "測試", "difficulty": 5, "answer": "1" },
+  { "questionId": "cpu_bad_answer", "text": "答案看不懂的題目", "grade": 5, "unit": "測試", "difficulty": 1, "answer": "大約三" }
+]
