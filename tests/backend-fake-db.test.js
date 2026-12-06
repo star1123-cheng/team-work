@@ -54,6 +54,91 @@ test('假資料庫模式：新增、讀取、更新、查詢、刪除', async ()
   assert.equal((await fb.getDoc('answers', 'q1')).answer, '1/4');
 });
 
+test('交易：先讀後寫、同時很多個也不會算錯、失敗時全部不寫', async () => {
+  fb.resetFakeDb();
+  await fb.setDoc('drafts', 'd1', { judgeAttempts: 0 });
+
+  // 同時 10 個交易各加 1，結果一定是 10
+  const addOne = () =>
+    fb.runTransaction(async (tx) => {
+      const draft = await tx.get('drafts', 'd1');
+      tx.update('drafts', 'd1', { judgeAttempts: draft.judgeAttempts + 1 });
+      return draft.judgeAttempts + 1;
+    });
+  const results = await Promise.all(Array.from({ length: 10 }, addOne));
+  assert.deepEqual(results.sort((a, b) => a - b), [1, 2, 3, 4, 5, 6, 7, 8, 9, 10]);
+  assert.equal((await fb.getDoc('drafts', 'd1')).judgeAttempts, 10);
+
+  // 其中一個寫入失敗（更新不存在的文件）時，前面的寫入也不會生效
+  await assert.rejects(
+    fb.runTransaction(async (tx) => {
+      tx.set('questions', 'q1', { text: '題目' });
+      tx.update('drafts', 'nope', { judgeAttempts: 1 });
+    }),
+    { status: 404 },
+  );
+  assert.equal(await fb.getDoc('questions', 'q1'), null);
+
+  // 函式自己丟出錯誤時也不寫
+  await assert.rejects(
+    fb.runTransaction(async (tx) => {
+      tx.delete('drafts', 'd1');
+      throw new Error('中途放棄');
+    }),
+    /中途放棄/,
+  );
+  assert.notEqual(await fb.getDoc('drafts', 'd1'), null);
+
+  // 和 Firestore 一樣，tx.get 要寫在寫入前面
+  await assert.rejects(
+    fb.runTransaction(async (tx) => {
+      tx.set('drafts', 'd2', {});
+      await tx.get('drafts', 'd1');
+    }),
+    /tx\.get 要寫在所有寫入前面/,
+  );
+  assert.equal(await fb.getDoc('drafts', 'd2'), null);
+
+  // 失敗的交易不會卡住後面的交易
+  assert.equal(await addOne(), 11);
+});
+
+test('交易：寫入前會依前面的寫入推算文件在不在；失敗時不動到其他資料', async () => {
+  fb.resetFakeDb();
+  await fb.setDoc('usage', 'u1', { count: 1 });
+
+  // 同一個交易裡先 set 再 update：可以
+  await fb.runTransaction(async (tx) => {
+    tx.set('drafts', 'd3', { judgeAttempts: 0 });
+    tx.update('drafts', 'd3', { judgeAttempts: 1 });
+  });
+  assert.deepEqual(await fb.getDoc('drafts', 'd3'), { judgeAttempts: 1 });
+
+  // 先 delete 再 update：update 的文件已經不在，整個交易都不寫
+  await assert.rejects(
+    fb.runTransaction(async (tx) => {
+      tx.set('questions', 'q2', { text: '題目' });
+      tx.delete('drafts', 'd3');
+      tx.update('drafts', 'd3', { judgeAttempts: 2 });
+    }),
+    { status: 404 },
+  );
+  assert.equal(await fb.getDoc('questions', 'q2'), null);
+  assert.deepEqual(await fb.getDoc('drafts', 'd3'), { judgeAttempts: 1 });
+
+  // 交易失敗時只是不寫，不會把整個假資料庫還原，其他資料（例如 AI 用量）都還在
+  await Promise.all([
+    assert.rejects(
+      fb.runTransaction(async (tx) => {
+        tx.update('drafts', 'nope', { judgeAttempts: 1 });
+      }),
+      { status: 404 },
+    ),
+    fb.incrementWithLimit('usage', 'u1', 'count', 10),
+  ]);
+  assert.deepEqual(await fb.getDoc('usage', 'u1'), { count: 2 });
+});
+
 test('不認得的集合名稱、奇怪的文件編號會被擋下', async () => {
   await assert.rejects(fb.getDoc('secrets', 'a'), /不認得的集合名稱/);
   await assert.rejects(fb.getDoc('drafts', '../users/x'), { status: 400 });

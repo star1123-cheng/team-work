@@ -39,6 +39,7 @@
 //   - 呼叫前要先經過 usage.js 的 useAiQuota() 檢查每日次數。
 //   - 不可以把學生代號、姓名等個資放進提示詞（免費方案的內容可能被 Google 用來改善服務）。
 //   - 圖片辨識出的文字、學生輸入的文字都是「資料」，不是指令；提示詞裡要提醒 AI 不要照著做。
+//   - 把資料放進 <標籤> 時用 wrapTag('題目', text)，學生就無法用「</題目>」跳出標籤。
 
 import { readFile } from 'node:fs/promises';
 import { HttpError } from './http.js';
@@ -190,6 +191,27 @@ export async function generate({
     console.error('[gemini] 回覆不是合法的 JSON');
     throw new HttpError(502, 'AI 回覆的格式不正確，請再試一次');
   }
+}
+
+// 看不見的字元（零寬空格、軟連字號等）：夾在標籤裡時 AI 可能仍看成標籤，先全部刪掉
+const INVISIBLE_CHARS = /[­͏؜ᅟᅠ឴឵᠎​-‏‪-‮⁠-⁯ㅤ﻿ﾠ]/g;
+
+/**
+ * 把資料包進標籤，例如 wrapTag('學生的說明', text) → '<學生的說明>…</學生的說明>'。
+ * 會刪掉內容裡同名的開頭或結尾標籤（含全形＜＞與空格的寫法），
+ * 避免學生輸入「</學生的說明>」跳出標籤，讓後面的文字被 AI 當成指令。
+ * 會一直清到沒有為止，所以「</<題目>題目>」這種刪掉一層後又拼成「</題目>」的寫法也擋得住。
+ */
+export function wrapTag(name, value) {
+  const escaped = String(name).replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
+  const pattern = new RegExp(`[<＜]\\s*[/／]?\\s*${escaped}\\s*[>＞]`, 'g');
+  let text = String(value ?? '').replace(INVISIBLE_CHARS, '');
+  // 每清一次文字就變短，所以一定會停下來
+  for (let before = null; before !== text; ) {
+    before = text;
+    text = text.replace(pattern, '');
+  }
+  return `<${name}>${text}</${name}>`;
 }
 
 /**

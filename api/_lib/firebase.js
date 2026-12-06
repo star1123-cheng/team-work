@@ -252,6 +252,101 @@ export async function runBatch(operations) {
   await batch.commit();
 }
 
+// 假資料庫的交易一次只跑一個（排隊），效果等同 Firestore「同一份文件同時只有一個交易成功」
+let fakeTxQueue = Promise.resolve();
+
+/**
+ * 交易（Transaction）：先讀、再依讀到的內容決定怎麼寫，中間不會被其他請求插隊。
+ * 用在「同一份草稿同時收到兩個請求」也不能算錯的地方，例如說明次數、收錄題庫。
+ *
+ *   const result = await runTransaction(async (tx) => {
+ *     const draft = await tx.get('drafts', draftId);       // 找不到回傳 null
+ *     if (draft.judgeAttempts >= 3) return { ok: false };
+ *     tx.update('drafts', draftId, { judgeAttempts: draft.judgeAttempts + 1 });
+ *     return { ok: true };
+ *   });
+ *
+ * 規則（和 Firestore 相同）：
+ *   - 所有 tx.get 都要寫在 tx.set、tx.update、tx.delete 前面。
+ *   - 寫入要等函式結束才一起生效；函式丟出錯誤就全部不寫。
+ *   - 正式資料庫遇到衝突時會「整個函式重跑」，所以函式裡不要呼叫 AI 或做其他有副作用的事。
+ */
+export async function runTransaction(fn) {
+  if (FAKE_DB) {
+    const run = fakeTxQueue.then(() => runFakeTransaction(fn));
+    fakeTxQueue = run.catch(() => {});
+    return run;
+  }
+  const { db, FieldValue } = await loadAdmin();
+  return db.runTransaction(async (t) => {
+    const ref = (collection, id) => {
+      checkPath(collection, id);
+      return db.collection(collection).doc(id);
+    };
+    return fn({
+      async get(collection, id) {
+        const snap = await t.get(ref(collection, id));
+        return snap.exists ? toPlainData(snap.data()) : null;
+      },
+      set(collection, id, data, { merge = false } = {}) {
+        t.set(ref(collection, id), prepareReal(data, FieldValue), { merge });
+      },
+      update(collection, id, data) {
+        t.update(ref(collection, id), prepareReal(data, FieldValue));
+      },
+      delete(collection, id) {
+        t.delete(ref(collection, id));
+      },
+    });
+  });
+}
+
+async function runFakeTransaction(fn) {
+  const writes = []; // { type, collection, id, data, merge }
+  const tx = {
+    async get(collection, id) {
+      if (writes.length > 0) throw new Error('交易裡的 tx.get 要寫在所有寫入前面');
+      return getDoc(collection, id);
+    },
+    set(collection, id, data, { merge = false } = {}) {
+      checkPath(collection, id);
+      writes.push({ type: 'set', collection, id, data: prepareFake(data), merge });
+    },
+    update(collection, id, data) {
+      checkPath(collection, id);
+      writes.push({ type: 'update', collection, id, data: prepareFake(data) });
+    },
+    delete(collection, id) {
+      checkPath(collection, id);
+      writes.push({ type: 'delete', collection, id });
+    },
+  };
+  const result = await fn(tx);
+  commitFakeWrites(writes);
+  return result;
+}
+
+/**
+ * 假資料庫交易的寫入：先檢查全部都能成功（例如 update 的文件要存在），再一次寫進去。
+ * 檢查和寫入之間沒有 await，不會有其他請求插進來；失敗時一筆都不寫，
+ * 也不需要「整份還原」（整份還原會把其他請求剛寫好的資料一起蓋掉）。
+ */
+function commitFakeWrites(writes) {
+  const exists = new Map(); // 「集合/編號」→ 依前面的寫入推算，文件此時是否存在
+  for (const op of writes) {
+    const key = `${op.collection}/${op.id}`;
+    const present = exists.has(key) ? exists.get(key) : fakeCollection(op.collection).has(op.id);
+    if (op.type === 'update' && !present) throw new HttpError(404, '找不到資料');
+    exists.set(key, op.type !== 'delete');
+  }
+  for (const op of writes) {
+    const col = fakeCollection(op.collection);
+    if (op.type === 'set') col.set(op.id, op.merge ? { ...(col.get(op.id) ?? {}), ...op.data } : op.data);
+    if (op.type === 'update') col.set(op.id, { ...col.get(op.id), ...op.data });
+    if (op.type === 'delete') col.delete(op.id);
+  }
+}
+
 /**
  * 計數器加 1，但不超過上限（用在每日 AI 次數）。同時有很多請求也不會算錯。
  * 回傳 { allowed, count }：allowed 為 false 代表已經到上限，這次沒有加。
