@@ -3,6 +3,7 @@ import { audio } from './audio-manager.js';
 import { clearRobotGreetings } from './robot-stage.js';
 import { createNotice, showDialog, withBusyButton } from './components.js';
 import { setRobotArt } from './art.js';
+import { formatRobotNickname } from './nickname-catalog.js';
 import { createCollection } from './collection.js';
 import { createWorkshop } from './workshop.js';
 
@@ -29,6 +30,7 @@ let user = null;
 let questions = null;
 let questionStatus = 'loading';
 let questionRequest = 0;
+let arenaRequest = 0;
 let robotPreview = null;
 let closeBattle = null;
 let knownUnlocked = false;
@@ -38,7 +40,7 @@ let sceneOpener = null;
 const workshop = createWorkshop(workshopView, (selection) => {
   robotPreview = selection;
   renderRobot();
-});
+}, () => closeScene({ returnToBase: true }));
 const collection = createCollection(collectionView, loadQuestions);
 
 function errorMessage(error, fallback) {
@@ -70,6 +72,7 @@ function setPasswordVisibility(visible) {
 }
 
 function showLogin({ focus = false } = {}) {
+  arenaRequest += 1;
   closeScene();
   closeBattle?.();
   clearRobotGreetings(baseView);
@@ -97,6 +100,10 @@ function showBase(profile, { focus = false } = {}) {
   baseView.hidden = false;
   playerBar.hidden = false;
   audio.setScene('base');
+  for (const image of baseView.querySelectorAll('img[data-mission-src]')) {
+    image.src = image.dataset.missionSrc;
+    delete image.dataset.missionSrc;
+  }
   byId('student-code').textContent = `代號 ${profile.studentCode}`;
   renderRobot();
   if (focus) byId('base-heading').focus();
@@ -167,6 +174,7 @@ function openDialog(view, title, content) {
 }
 
 function openScene(view, opener) {
+  arenaRequest += 1;
   activeScene = view;
   sceneOpener = opener;
   clearRobotGreetings(baseView);
@@ -215,10 +223,12 @@ async function openArena() {
     return;
   }
   const profile = user;
+  const request = ++arenaRequest;
   try {
     await withBusyButton(arena, '競技場載入中…', async () => {
-      const { openBattlePreview } = await import('../battle.js');
-      if (user !== profile || baseView.hidden) return;
+      const { openBattlePreview, prepareBattleArt } = await import('../battle.js');
+      await prepareBattleArt();
+      if (request !== arenaRequest || user !== profile || baseView.hidden) return;
       closeBattle = openBattlePreview(battleView, {
         profile,
         robot: robotPreview || profile,
@@ -238,14 +248,16 @@ async function openArena() {
       battleView.querySelector('h1').focus();
     });
   } catch {
-    openDialog('arena', '競技場', createNotice('競技場暫時無法載入，請再試一次。', { error: true }));
+    if (request === arenaRequest && !baseView.hidden) {
+      openDialog('arena', '競技場', createNotice('競技場暫時無法載入，請再試一次。', { error: true }));
+    }
   }
 }
 
 function renderRobot() {
   const robot = robotPreview || user;
-  byId('robot-name').textContent = robot.robotName || '我的機器人';
-  setRobotArt(baseView.querySelector('.robot'), robot.robotSkin);
+  byId('robot-name').textContent = formatRobotNickname(robot.robotName);
+  setRobotArt(baseView.querySelector('.robot'), robot);
 }
 
 function openRobotSettings(event) {
@@ -306,6 +318,13 @@ byId('learn').addEventListener('click', () => {
   openDialog('learn', '開始學習', createNotice('題目掃描功能開發中。'));
 });
 byId('questions').addEventListener('click', openQuestions);
+function warmArena() {
+  if (!MOCK_MODE || !user || baseView.hidden || (questions?.length ?? 0) < ARENA_REQUIRED) return;
+  void import('../battle.js').then(({ prepareBattleArt }) => prepareBattleArt()).catch(() => {});
+}
+
+arena.addEventListener('focus', warmArena);
+arena.addEventListener('pointerenter', warmArena);
 arena.addEventListener('click', openArena);
 byId('retry-questions').addEventListener('click', () => void loadQuestions());
 for (const button of document.querySelectorAll('[data-robot-settings]')) {
