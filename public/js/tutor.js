@@ -64,6 +64,7 @@ export function createTutorView(container, { onSolved, onBack } = {}) {
   let activeDraft = null;
   let isSolved = false;
   let isSending = false;
+  let sessionSeq = 0;
 
   const root = makeEl('section', 'game-card view');
   root.hidden = true;
@@ -152,8 +153,10 @@ export function createTutorView(container, { onSolved, onBack } = {}) {
   container.replaceChildren(root);
 
   function appendMessage(role, text) {
-    chatLog.append(createChatBubble(role, text));
+    const bubble = createChatBubble(role, text);
+    chatLog.append(bubble);
     chatLog.scrollTop = chatLog.scrollHeight;
+    return bubble;
   }
 
   function showStatus(node) {
@@ -174,21 +177,26 @@ export function createTutorView(container, { onSolved, onBack } = {}) {
     sendBtn.disabled = locked || isSolved || !activeDraft || !input.value.trim();
   }
 
-  async function sendMessage(text, triggerBtn) {
+  async function sendMessage(text, triggerBtn, { fromInput = false } = {}) {
     const clean = String(text ?? '').trim();
     if (isSending || !clean || !activeDraft || isSolved) return;
+    const seq = sessionSeq;
+    const draftId = activeDraft.draftId;
     isSending = true;
     clearStatus();
-    appendMessage('user', clean);
-    input.value = '';
+    const userBubble = appendMessage('user', clean);
     setControlsLocked(true);
 
     try {
-      const res = await withBusyButton(triggerBtn, '思考中…', () => api.tutor(activeDraft.draftId, clean));
+      const res = await withBusyButton(triggerBtn, '思考中…', () => api.tutor(draftId, clean));
+      if (seq !== sessionSeq) return;
       if (res?.limited) {
+        // 未送出成功：撤回暫時顯示的泡泡，保留輸入框內容方便學生之後再試
+        userBubble.remove();
         showStatus(createAiLimitNotice());
         return;
       }
+      if (fromInput) input.value = '';
       const replyText = String(res?.reply ?? '').trim() || '我們再一起看看題目喔！';
       appendMessage('bot', replyText);
 
@@ -198,12 +206,20 @@ export function createTutorView(container, { onSolved, onBack } = {}) {
         learnedBtn.focus();
       }
     } catch (err) {
-      const msg = err instanceof ApiError ? err.message : '引導機器人暫時沒有回應，請再試一次。';
+      if (seq !== sessionSeq) return;
+      // 請求失敗時撤回未送出的泡泡並保留原本輸入的文字，學生直接再按送出即可重試
+      userBubble.remove();
+      const msg = err instanceof ApiError ? err.message : '引導機器人暫時沒有回應，請再按一次送出重試。';
       showStatus(createNotice(msg, { error: true }));
     } finally {
-      isSending = false;
-      setControlsLocked(false);
-      if (!isSolved) input.focus();
+      if (seq === sessionSeq) {
+        isSending = false;
+        setControlsLocked(false);
+        if (!isSolved) input.focus();
+      } else {
+        // 避免舊請求的 withBusyButton 還原舊停用狀態時卡住新回合按鈕
+        setControlsLocked(isSending);
+      }
     }
   }
 
@@ -213,7 +229,7 @@ export function createTutorView(container, { onSolved, onBack } = {}) {
     'submit',
     (event) => {
       event.preventDefault();
-      sendMessage(input.value, sendBtn);
+      sendMessage(input.value, sendBtn, { fromInput: true });
     },
     { signal },
   );
@@ -221,7 +237,7 @@ export function createTutorView(container, { onSolved, onBack } = {}) {
   hintBtn.addEventListener(
     'click',
     () => {
-      sendMessage('我不太會，請給我一點提示', hintBtn);
+      sendMessage('我不太會，請給我一點提示', hintBtn, { fromInput: false });
     },
     { signal },
   );
@@ -238,6 +254,7 @@ export function createTutorView(container, { onSolved, onBack } = {}) {
   );
 
   function reset() {
+    sessionSeq += 1;
     activeDraft = null;
     isSolved = false;
     isSending = false;
