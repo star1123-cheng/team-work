@@ -10,7 +10,7 @@
 
 import { createHandler, readJson, json, HttpError } from './_lib/http.js';
 import { verifyUser, addDoc, SERVER_TIME } from './_lib/firebase.js';
-import { generate, loadPrompt, imageFromDataUrl } from './_lib/gemini.js';
+import { generate, loadPrompt, imageFromDataUrl, wrapTag } from './_lib/gemini.js';
 import { parseAnswer, isSimplestForm, checkExpression } from './_lib/answer.js';
 import { useAiQuota, LIMITED_RESPONSE } from './_lib/usage.js';
 
@@ -35,10 +35,12 @@ const CONFIRM_SCHEMA = {
     grade: { type: ['integer', 'null'] },
     unit: { type: 'string' },
     difficulty: { type: ['integer', 'null'] },
+    // 僅供 AI 內部分步驗算，絕不存入 Firestore 或回傳給前端
+    reasoning: { type: 'string' },
     expression: { type: 'string' },
     answer: { type: 'string' },
   },
-  required: ['suitable', 'reason', 'grade', 'unit', 'difficulty', 'expression', 'answer'],
+  required: ['suitable', 'reason', 'grade', 'unit', 'difficulty', 'reasoning', 'expression', 'answer'],
 };
 
 /** 驗證 AI 審題回傳的欄位與算式驗算；不合法時回傳 null */
@@ -63,22 +65,6 @@ export function validateConfirmResult(result) {
 function cleanReason(reason) {
   const text = typeof reason === 'string' ? reason.trim() : '';
   return text ? text.slice(0, 200) : DEFAULT_REJECT_REASON;
-}
-
-/**
- * 將使用者資料包進標籤前，反覆移除內容裡的同名開頭／結尾標籤（含全形＜＞、空白與巢狀寫法），
- * 防止輸入 </標籤> 跳出資料區。
- */
-export function wrapSafeTag(tagName, content) {
-  const escaped = String(tagName).replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
-  const pattern = new RegExp(`[＜<]\\s*\\/?\\s*${escaped}\\s*[＞>]`, 'gi');
-  let cleaned = String(content ?? '');
-  let prev;
-  do {
-    prev = cleaned;
-    cleaned = cleaned.replace(pattern, '');
-  } while (cleaned !== prev);
-  return `<${tagName}>\n${cleaned}\n</${tagName}>`;
 }
 
 async function handleScan(user, body) {
@@ -113,7 +99,7 @@ async function handleConfirm(user, body) {
   if (quota.limited) return json(LIMITED_RESPONSE);
 
   const system = await loadPrompt('scan-confirm.md');
-  const prompt = wrapSafeTag('題目', text);
+  const prompt = wrapTag('題目', text);
 
   let result = await generate({
     system,

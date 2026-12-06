@@ -12,6 +12,18 @@ import { createQuestionCard } from './ui/question-card.js';
 export const MAX_IMAGE_SIDE = 1600;
 const JPEG_QUALITY = 0.8;
 
+/** 產生遞增請求序號，確保非同步工作只採納最後一次的結果（避免先選圖 A 晚完成覆蓋圖 B） */
+export function createLatestGuard() {
+  let current = 0;
+  return {
+    next: () => ++current,
+    isLatest: (token) => token === current,
+    invalidate: () => {
+      current += 1;
+    },
+  };
+}
+
 /**
  * 計算縮圖後的目標尺寸：長邊不超過 maxSide，且不放大原本較小的圖片。
  * @param {number} width
@@ -121,6 +133,9 @@ function makeEl(tag, className, text) {
 export function createScanView(container, { onConfirmed, onBack } = {}) {
   const events = new AbortController();
   const { signal } = events;
+  const photoGuard = createLatestGuard();
+  const scanGuard = createLatestGuard();
+  const confirmGuard = createLatestGuard();
   let currentDataUrl = '';
 
   const root = makeEl('section', 'game-card view');
@@ -236,16 +251,23 @@ export function createScanView(container, { onConfirmed, onBack } = {}) {
     confirmBtn.disabled = !textArea.value.trim();
   }
 
-  function resetPhoto() {
+  function clearPreviewState() {
     currentDataUrl = '';
-    fileInput.value = '';
     previewImg.hidden = true;
     previewImg.removeAttribute('src');
     scanBtn.disabled = true;
     clearBtn.hidden = true;
   }
 
+  function resetPhoto() {
+    photoGuard.invalidate();
+    scanGuard.invalidate();
+    clearPreviewState();
+    fileInput.value = '';
+  }
+
   function reset() {
+    confirmGuard.invalidate();
     resetPhoto();
     textArea.value = '';
     syncConfirmButton();
@@ -265,17 +287,25 @@ export function createScanView(container, { onConfirmed, onBack } = {}) {
         resetPhoto();
         return;
       }
+      // 每次選圖遞增序號並清掉舊預覽，避免先選的圖片 A 晚完成時覆蓋後選的圖片 B
+      const token = photoGuard.next();
+      scanGuard.invalidate();
+      clearPreviewState();
+
       const loading = createNotice('正在整理並縮小照片…');
       loading.classList.add('notice-loading');
       showStatus(loading);
       try {
-        currentDataUrl = await resizeImageFile(file);
+        const dataUrl = await resizeImageFile(file);
+        if (!photoGuard.isLatest(token)) return;
+        currentDataUrl = dataUrl;
         previewImg.src = currentDataUrl;
         previewImg.hidden = false;
         scanBtn.disabled = false;
         clearBtn.hidden = false;
         showStatus(createNotice('照片準備好了！按下「開始辨識題目」讓 AI 幫你讀題。'));
       } catch (err) {
+        if (!photoGuard.isLatest(token)) return;
         resetPhoto();
         showStatus(createNotice(err instanceof Error ? err.message : '圖片讀取失敗，請重新選擇。', { error: true }));
       }
@@ -297,11 +327,14 @@ export function createScanView(container, { onConfirmed, onBack } = {}) {
     'click',
     async () => {
       if (!currentDataUrl) return;
+      const token = scanGuard.next();
+      const imageToScan = currentDataUrl;
       clearStatus();
       resultBox.hidden = true;
       resultBox.replaceChildren();
       try {
-        const res = await withBusyButton(scanBtn, '辨識中…', () => api.scan(currentDataUrl));
+        const res = await withBusyButton(scanBtn, '辨識中…', () => api.scan(imageToScan));
+        if (!scanGuard.isLatest(token)) return;
         if (res?.limited) {
           showStatus(createAiLimitNotice());
           return;
@@ -316,8 +349,11 @@ export function createScanView(container, { onConfirmed, onBack } = {}) {
         showStatus(createNotice('辨識完成！請核對數字與分數有沒有看錯，確認沒問題再送出。'));
         textArea.focus();
       } catch (err) {
+        if (!scanGuard.isLatest(token)) return;
         const msg = err instanceof ApiError ? err.message : '辨識失敗，請稍後再試一次。';
         showStatus(createNotice(msg, { error: true }));
+      } finally {
+        scanBtn.disabled = !currentDataUrl;
       }
     },
     { signal },
@@ -334,11 +370,13 @@ export function createScanView(container, { onConfirmed, onBack } = {}) {
         showStatus(createNotice('請先拍照辨識或輸入題目文字。', { error: true }));
         return;
       }
+      const token = confirmGuard.next();
       clearStatus();
       resultBox.hidden = true;
       resultBox.replaceChildren();
       try {
         const res = await withBusyButton(confirmBtn, '審題驗算中…', () => api.confirmProblem(text));
+        if (!confirmGuard.isLatest(token)) return;
         if (res?.limited) {
           showStatus(createAiLimitNotice());
           return;
@@ -363,8 +401,11 @@ export function createScanView(container, { onConfirmed, onBack } = {}) {
         resultBox.hidden = false;
         if (typeof onConfirmed === 'function') onConfirmed(draft);
       } catch (err) {
+        if (!confirmGuard.isLatest(token)) return;
         const msg = err instanceof ApiError ? err.message : '確認題目失敗，請稍後再試一次。';
         showStatus(createNotice(msg, { error: true }));
+      } finally {
+        syncConfirmButton();
       }
     },
     { signal },

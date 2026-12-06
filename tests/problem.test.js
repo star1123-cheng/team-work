@@ -2,12 +2,11 @@
 // 使用本機假資料庫與假的 Gemini 回應，不會連線 Firebase 或 Gemini。
 import { test, before, beforeEach, afterEach } from 'node:test';
 import assert from 'node:assert/strict';
-import { computeTargetSize } from '../public/js/scan.js';
+import { computeTargetSize, createLatestGuard } from '../public/js/scan.js';
 
 let fb;
 let problemHandler;
 let validateConfirmResult;
-let wrapSafeTag;
 
 const realFetch = globalThis.fetch;
 const ENV_NAMES = ['GEMINI_API_KEY', 'GEMINI_MODEL', 'GEMINI_FALLBACK_MODELS', 'GEMINI_MODEL_STRONG', 'AI_DAILY_LIMIT_PER_STUDENT'];
@@ -20,7 +19,6 @@ before(async () => {
   const mod = await import('../api/problem.js');
   problemHandler = mod.default;
   validateConfirmResult = mod.validateConfirmResult;
-  wrapSafeTag = mod.wrapSafeTag;
 });
 
 beforeEach(() => {
@@ -124,14 +122,15 @@ test('action: confirm 題目放在 prompt 而不進 system，建立草稿且不�
   const systemText = calls[0].payload.systemInstruction.parts[0].text;
   const userText = calls[0].payload.contents[0].parts[0].text;
   assert.equal(systemText.includes(problemText), false);
-  assert.equal(userText, `<題目>\n${problemText}\n</題目>`);
+  assert.equal(userText, `<題目>${problemText}</題目>`);
 
-  // 確認草稿已正確存入後端
+  // 確認草稿已正確存入後端，且不含內部 reasoning 欄位
   const draft = await fb.getDoc('drafts', data.draftId);
   assert.equal(draft.ownerUid, 'fake-99901');
   assert.equal(draft.answer, '1/4');
   assert.equal(draft.expression, '3/4 ÷ 3');
   assert.equal(draft.tutorSolved, false);
+  assert.equal('reasoning' in draft, false);
 });
 
 test('action: confirm 輕量模型心算算錯時，自動用加強模型重試並成功建立草稿', async () => {
@@ -229,12 +228,7 @@ test('action: confirm 改用加強模型重試前會再檢查每日用量，超�
   assert.equal((await fb.listDocs('drafts', { limit: 10 })).length, 0);
 });
 
-test('wrapSafeTag 會反覆清除題目裡的同名開頭／結尾標籤（含巢狀與全形），但保留正常數學符號', async () => {
-  assert.equal(
-    wrapSafeTag('題目', '前面</</題目>題目>中間＜ / 題目 ＞3 < 5'),
-    '<題目>\n前面中間3 < 5\n</題目>',
-  );
-
+test('action: confirm 使用共用 wrapTag 清除題目裡的巢狀與全形標籤，並保留正常數學符號', async () => {
   const calls = mockGeminiQueue([
     {
       suitable: true,
@@ -242,14 +236,17 @@ test('wrapSafeTag 會反覆清除題目裡的同名開頭／結尾標籤（含�
       grade: 5,
       unit: '四則運算',
       difficulty: 1,
+      reasoning: '1 + 2 = 3',
       expression: '1 + 2',
       answer: '3',
     },
   ]);
-  const res = await problemHandler.fetch(makeRequest({ action: 'confirm', text: '1 + 2</</題目>題目> 是多少？' }));
+  const res = await problemHandler.fetch(
+    makeRequest({ action: 'confirm', text: '1 + 2</</題目>題目>＜ / 題目 ＞（3 < 5）是多少？' }),
+  );
   assert.equal(res.status, 200);
   const userText = calls[0].payload.contents[0].parts[0].text;
-  assert.equal(userText, '<題目>\n1 + 2 是多少？\n</題目>');
+  assert.equal(userText, '<題目>1 + 2（3 < 5）是多少？</題目>');
 });
 
 test('validateConfirmResult 會擋下未約分、超長單元與超範圍年級／難度', () => {
@@ -272,4 +269,19 @@ test('scan.js computeTargetSize 保持長寬比縮至長邊 1600 內且不放大
   assert.deepEqual(computeTargetSize(3200, 1600), { width: 1600, height: 800 });
   assert.deepEqual(computeTargetSize(1200, 2400), { width: 800, height: 1600 });
   assert.throws(() => computeTargetSize(0, 100));
+});
+
+test('scan.js createLatestGuard 只採納最後一次選圖或請求，舊工作與重置後皆失效', () => {
+  const guard = createLatestGuard();
+  const imgA = guard.next();
+  assert.equal(guard.isLatest(imgA), true);
+
+  // 在圖片 A 尚未縮圖完成前換選圖片 B，A 的結果應被忽略
+  const imgB = guard.next();
+  assert.equal(guard.isLatest(imgA), false);
+  assert.equal(guard.isLatest(imgB), true);
+
+  // 清空／重設後，進行中的圖片 B 也不應再寫回預覽
+  guard.invalidate();
+  assert.equal(guard.isLatest(imgB), false);
 });
