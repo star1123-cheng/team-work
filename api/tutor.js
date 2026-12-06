@@ -9,7 +9,7 @@
 
 import { createHandler, readJson, json, HttpError } from './_lib/http.js';
 import { verifyUser, getDoc, updateDoc } from './_lib/firebase.js';
-import { generate, loadPrompt } from './_lib/gemini.js';
+import { generate, loadPrompt, wrapTag } from './_lib/gemini.js';
 import { compareAnswer, parseAnswer } from './_lib/answer.js';
 import { useAiQuota, LIMITED_RESPONSE } from './_lib/usage.js';
 
@@ -25,22 +25,6 @@ export const SAFE_DEMO_FALLBACK_REPLY =
 const LEADING_ANSWER_PREFIX = /^(?:答案(?:是|為)?|答[:：]?|我覺得(?:是|為)?|應該是|是|＝|=)\s*/;
 const TRAILING_UNIT_SUFFIX =
   /\s*(?:平方公分|平方公尺|平方公里|立方公分|立方公尺|公分|公尺|公里|公升|毫升|公斤|公克|分鐘|小時|秒鐘|公畝|公頃|元|塊|包|人|位|個|瓶|盒|條|本|顆|枝|棵|倍|度|袋|張|頁|次|天|時|分|秒|cm2|m2|cm|km|kg|ml|m|g|l)?[。！!？?]*$/i;
-
-/**
- * 將使用者資料包進標籤前，反覆移除內容裡的同名開頭／結尾標籤（含全形＜＞、空白與巢狀寫法），
- * 防止輸入 </標籤> 跳出資料區。
- */
-export function wrapSafeTag(tagName, content) {
-  const escaped = String(tagName).replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
-  const pattern = new RegExp(`[＜<]\\s*\\/?\\s*${escaped}\\s*[＞>]`, 'gi');
-  let cleaned = String(content ?? '');
-  let prev;
-  do {
-    prev = cleaned;
-    cleaned = cleaned.replace(pattern, '');
-  } while (cleaned !== prev);
-  return `<${tagName}>\n${cleaned}\n</${tagName}>`;
-}
 
 /**
  * 檢查 AI 回覆裡是否出現與正確答案數值相等的數字（整數、小數、分數、帶分數與全形寫法），
@@ -94,7 +78,7 @@ function buildContextHistory(draft, prevHistory) {
   }
 
   const base = [
-    { role: 'user', text: wrapSafeTag('題目資訊', contextLines.join('\n')) },
+    { role: 'user', text: wrapTag('題目資訊', contextLines.join('\n')) },
     { role: 'model', text: '好的，我會一次只問一個問題引導學生思考，絕不直接給出最終答案。' },
   ];
 
@@ -163,7 +147,7 @@ export default createHandler(async (request) => {
     `<引導狀態>連續卡關次數：${nextStuck}；示範一步模式：${
       demoStep ? '開啟（請先安撫學生並只示範第一步，仍不可說出最終答案）' : '關閉（一次只問一個簡短引導問題）'
     }</引導狀態>`,
-    wrapSafeTag('學生訊息', message),
+    wrapTag('學生訊息', message),
   ].join('\n');
 
   const rawReply = await generate({
