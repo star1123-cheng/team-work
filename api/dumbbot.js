@@ -15,12 +15,16 @@
 //   wrongOption、misconception（7-2 已有的欄位）
 //   dumbbotOptions、judgeAttempts（暫定新增，第 3 天會議確認）
 // 通過後一次完成：寫入 questions、寫入 answers、刪除草稿。
+//
+// 同一份草稿同時收到兩個請求（例如學生連按兩次）時：
+//   - 寫草稿一律用 runTransaction()，說明次數不會少算，A／B 也不會被另一組蓋掉。
+//   - 收錄前先確認題目還沒收錄，不會覆寫已收錄的題目。
 
 import { createHandler, readJson, json, HttpError } from './_lib/http.js';
-import { verifyUser, getDoc, updateDoc, runBatch, SERVER_TIME } from './_lib/firebase.js';
+import { verifyUser, getDoc, runTransaction, SERVER_TIME } from './_lib/firebase.js';
 import { generate, loadPrompt, wrapTag } from './_lib/gemini.js';
 import { useAiQuota, LIMITED_RESPONSE } from './_lib/usage.js';
-import { compareAnswer } from './_lib/answer.js';
+import { parseAnswer, rationalEquals, normalizeText } from './_lib/answer.js';
 
 /** 每一輪挑戰最多可以說明幾次（README：最多三次） */
 export const MAX_ATTEMPTS = 3;
@@ -71,9 +75,7 @@ async function challenge(user, draftId) {
   const draft = await loadOwnDraft(user, draftId);
 
   // 已經產生過、而且還有說明機會：直接回傳同一組，重新整理頁面不會換題，也不會多用 AI 次數
-  if (draft.dumbbotOptions && Number(draft.judgeAttempts ?? 0) < MAX_ATTEMPTS) {
-    return { text: draft.text, options: { ...draft.dumbbotOptions } };
-  }
+  if (hasOpenRound(draft)) return challengeResponse(draft);
 
   // 第一次挑戰，或三次機會用完後「再挑戰一次」：產生新的一組解法
   const quota = await useAiQuota(user.uid);
@@ -82,15 +84,39 @@ async function challenge(user, draftId) {
   const solutions = await generateSolutions(draft);
   const wrongOption = randomOption();
   const correctOption = wrongOption === 'A' ? 'B' : 'A';
-  const options = { [wrongOption]: solutions.wrongSolution, [correctOption]: solutions.correctSolution };
+  const options = { A: '', B: '', [wrongOption]: solutions.wrongSolution, [correctOption]: solutions.correctSolution };
 
-  await updateDoc('drafts', draftId, {
-    dumbbotOptions: options,
-    wrongOption,
-    misconception: solutions.misconception,
-    judgeAttempts: 0,
+  // 寫入前在交易裡再讀一次：同一時間如果另一個請求已經存好新的一組，就回傳那一組、不覆蓋，
+  // 這樣兩個請求拿到的 A／B 一定和草稿裡記的一樣
+  return runTransaction(async (tx) => {
+    const current = checkOwnDraft(user, await tx.get('drafts', draftId));
+    if (!sameRound(current, draft) && hasOpenRound(current)) return challengeResponse(current);
+    tx.update('drafts', draftId, {
+      dumbbotOptions: options,
+      wrongOption,
+      misconception: solutions.misconception,
+      judgeAttempts: 0,
+    });
+    return { text: current.text, options: { A: options.A, B: options.B } };
   });
-  return { text: draft.text, options: { A: options.A, B: options.B } };
+}
+
+/** 草稿裡已經有一組解法，而且還有說明機會 */
+function hasOpenRound(draft) {
+  return Boolean(draft.dumbbotOptions && draft.wrongOption) && Number(draft.judgeAttempts ?? 0) < MAX_ATTEMPTS;
+}
+
+function challengeResponse(draft) {
+  return { text: draft.text, options: { A: draft.dumbbotOptions.A, B: draft.dumbbotOptions.B } };
+}
+
+/** 兩次讀到的草稿是不是同一組解法（中間沒有被「再挑戰一次」換掉） */
+function sameRound(a, b) {
+  return (
+    a.wrongOption === b.wrongOption &&
+    a.dumbbotOptions?.A === b.dumbbotOptions?.A &&
+    a.dumbbotOptions?.B === b.dumbbotOptions?.B
+  );
 }
 
 /** 請 AI 寫出一對一錯的解法，再用程式檢查答案；不合格就重試 */
@@ -118,14 +144,36 @@ async function generateSolutions(draft) {
   throw new HttpError(502, '笨笨想不出來，請再按一次試試看');
 }
 
-/** 正確解法的答案要等於草稿的答案，錯誤解法的答案要不一樣（由程式比對，不相信 AI 自己說的） */
-function isGoodChallenge(result, answer) {
+/**
+ * 由程式檢查 AI 寫的解法，不相信 AI 自己說的：
+ *   1. 正確解法的終值要等於草稿的答案；錯誤解法的終值要看得懂，而且不等於答案。
+ *   2. 解法文字最後寫出的數字要等於它的終值，避免畫面上的解法和終值對不起來
+ *      （例如終值填 1/4，解法文字卻寫「每人分到 1/3 公升」）。
+ */
+export function isGoodChallenge(result, answer) {
   const texts = [result?.correctSolution, result?.wrongSolution, result?.misconception];
   if (!texts.every((t) => typeof t === 'string' && t.trim().length > 0 && t.length <= 400)) return false;
   if (result.correctSolution.trim() === result.wrongSolution.trim()) return false;
-  if (!compareAnswer(String(result.correctFinalAnswer ?? ''), answer)) return false;
-  // 錯誤解法的答案看不懂（例如 1/(4/3)）也算「不一樣」，只要不等於正確答案就可以
-  return !compareAnswer(String(result.wrongFinalAnswer ?? ''), answer);
+
+  const correct = parseAnswer(answer);
+  const correctFinal = parseAnswer(String(result.correctFinalAnswer ?? ''));
+  const wrongFinal = parseAnswer(String(result.wrongFinalAnswer ?? ''));
+  // 終值看不懂（空字串、1/(4/3) 這類算式）就不採用
+  if (!correct || !correctFinal || !wrongFinal) return false;
+  if (!rationalEquals(correctFinal, correct)) return false;
+  if (rationalEquals(wrongFinal, correct)) return false;
+
+  return endsWithValue(result.correctSolution, correctFinal) && endsWithValue(result.wrongSolution, wrongFinal);
+}
+
+// 解法文字裡的數字：帶分數 1 1/2、分數 3/4、小數 0.25、整數 12（依序比對，先比長的寫法）
+const NUMBER_IN_TEXT = /\d+ \d+ ?\/ ?\d+|\d+ ?\/ ?\d+|\d+(?:\.\d+)?/g;
+
+/** 解法文字裡最後出現的數字是否等於 value（提示詞要求最後一句寫答案，答案後面不再寫數字） */
+function endsWithValue(solution, value) {
+  const numbers = normalizeText(solution).match(NUMBER_IN_TEXT);
+  const last = numbers ? parseAnswer(numbers.at(-1)) : null;
+  return last !== null && rationalEquals(last, value);
 }
 
 // ===== 評判學生的說明 =====
@@ -141,68 +189,107 @@ async function judge(user, draftId, choice, explanation) {
 
   const draft = await loadOwnDraft(user, draftId);
   if (!draft.dumbbotOptions || !draft.wrongOption) throw new HttpError(409, '請先開始笨笨挑戰');
-  const attempts = Number(draft.judgeAttempts ?? 0);
-  if (attempts >= MAX_ATTEMPTS) {
-    throw new HttpError(409, '這一輪的三次機會用完了，請按「再挑戰一次」');
-  }
-  const attemptNo = attempts + 1;
+  if (Number(draft.judgeAttempts ?? 0) >= MAX_ATTEMPTS) throw new HttpError(409, OUT_OF_ATTEMPTS);
+
+  // 先在交易裡扣一次說明機會，同時送出兩次也不會少算（AI 沒有回覆時再還回去）
+  const attemptNo = await reserveAttempt(user, draftId, draft);
 
   // 第一關：選錯了（選到正確的解法），由程式判斷，不用 AI
   if (pick !== draft.wrongOption) {
-    await updateDoc('drafts', draftId, { judgeAttempts: attemptNo });
     return { pass: false, feedback: wrongPickFeedback(pick, attemptNo), questionId: null };
   }
 
   // 第二關：說明原因，由 AI 依評分標準判斷
-  const quota = await useAiQuota(user.uid);
-  if (quota.limited) return LIMITED_RESPONSE;
+  let result;
+  try {
+    const quota = await useAiQuota(user.uid);
+    if (quota.limited) {
+      await refundAttempt(user, draftId, draft);
+      return LIMITED_RESPONSE;
+    }
+    result = await askJudge(draft, clean, attemptNo);
+  } catch (err) {
+    // AI 沒有正常回覆，不是學生的錯，把這次機會還回去
+    await refundAttempt(user, draftId, draft).catch(() => console.error('[dumbbot] 歸還說明機會失敗'));
+    throw err;
+  }
 
+  if (!result.pass) return { pass: false, feedback: result.feedback, questionId: null };
+  return { pass: true, feedback: result.feedback, questionId: await collectQuestion(user, draftId, draft) };
+}
+
+const OUT_OF_ATTEMPTS = '這一輪的三次機會用完了，請按「再挑戰一次」';
+const ROUND_CHANGED = '笨笨已經換了一組新的解法，請重新看一次再說明';
+
+/** 在交易裡把說明次數加 1，回傳這是第幾次 */
+function reserveAttempt(user, draftId, draft) {
+  return runTransaction(async (tx) => {
+    const current = checkOwnDraft(user, await tx.get('drafts', draftId));
+    if (!sameRound(current, draft)) throw new HttpError(409, ROUND_CHANGED);
+    const attempts = Number(current.judgeAttempts ?? 0);
+    if (attempts >= MAX_ATTEMPTS) throw new HttpError(409, OUT_OF_ATTEMPTS);
+    tx.update('drafts', draftId, { judgeAttempts: attempts + 1 });
+    return attempts + 1;
+  });
+}
+
+/** 把 reserveAttempt 扣掉的那一次還回去（解法已經換掉或草稿已收錄就不用還） */
+function refundAttempt(user, draftId, draft) {
+  return runTransaction(async (tx) => {
+    const current = await tx.get('drafts', draftId);
+    if (!current || current.ownerUid !== user.uid || !sameRound(current, draft)) return;
+    const attempts = Number(current.judgeAttempts ?? 0);
+    if (attempts > 0) tx.update('drafts', draftId, { judgeAttempts: attempts - 1 });
+  });
+}
+
+/** 請 AI 依評分標準判斷學生的說明 */
+async function askJudge(draft, explanation, attemptNo) {
   const system = await loadPrompt('dumbbot-judge.md');
   const prompt = [
     wrapTag('題目', draft.text),
     wrapTag('錯誤解法', draft.dumbbotOptions[draft.wrongOption]),
     wrapTag('迷思概念', draft.misconception),
-    wrapTag('學生的說明', clean),
+    wrapTag('學生的說明', explanation),
     `這是第 ${attemptNo} 次說明，最多 ${MAX_ATTEMPTS} 次${attemptNo >= MAX_ATTEMPTS ? '（最後一次）' : ''}。`,
   ].join('\n');
   const result = await generate({ system, prompt, json: true, schema: JUDGE_SCHEMA, temperature: 0.2 });
   if (typeof result?.pass !== 'boolean' || typeof result?.feedback !== 'string' || !result.feedback.trim()) {
     throw new HttpError(502, 'AI 回覆的格式不正確，請再試一次');
   }
-  const feedback = result.feedback.trim().slice(0, MAX_FEEDBACK_LENGTH);
+  return { pass: result.pass, feedback: result.feedback.trim().slice(0, MAX_FEEDBACK_LENGTH) };
+}
 
-  if (!result.pass) {
-    await updateDoc('drafts', draftId, { judgeAttempts: attemptNo });
-    return { pass: false, feedback, questionId: null };
-  }
-
-  // 通過：收錄進題庫。題目編號由草稿編號決定，學生連按兩次也只會收錄一題。
+/**
+ * 通過：收錄進題庫（寫 questions、寫 answers、刪草稿），回傳 questionId。
+ * 題目編號由草稿編號決定；在交易裡先確認還沒收錄，同時送出兩次也只會收錄一次、不會覆寫。
+ */
+function collectQuestion(user, draftId, draft) {
   const questionId = `q_${draftId}`;
-  await runBatch([
-    {
-      type: 'set',
-      collection: 'questions',
-      id: questionId,
-      data: {
-        ownerUid: user.uid,
-        classId: user.classId,
-        text: draft.text,
-        grade: draft.grade,
-        unit: draft.unit,
-        difficulty: draft.difficulty,
-        misconception: draft.misconception ?? '',
-        createdAt: SERVER_TIME,
-      },
-    },
-    {
-      type: 'set',
-      collection: 'answers',
-      id: questionId,
-      data: { answer: draft.answer, expression: draft.expression ?? '' },
-    },
-    { type: 'delete', collection: 'drafts', id: draftId },
-  ]);
-  return { pass: true, feedback, questionId };
+  return runTransaction(async (tx) => {
+    const existing = await tx.get('questions', questionId);
+    const current = await tx.get('drafts', draftId);
+    if (existing) {
+      if (existing.ownerUid !== user.uid) throw new HttpError(409, '這一題已經被收錄了');
+      return questionId; // 另一個請求剛剛已經收錄好了
+    }
+    if (!current || current.ownerUid !== user.uid) throw new HttpError(404, '找不到這一題，請重新上傳題目');
+    if (!sameRound(current, draft)) throw new HttpError(409, ROUND_CHANGED);
+
+    tx.set('questions', questionId, {
+      ownerUid: user.uid,
+      classId: user.classId,
+      text: current.text,
+      grade: current.grade,
+      unit: current.unit,
+      difficulty: current.difficulty,
+      misconception: current.misconception ?? '',
+      createdAt: SERVER_TIME,
+    });
+    tx.set('answers', questionId, { answer: current.answer, expression: current.expression ?? '' });
+    tx.delete('drafts', draftId);
+    return questionId;
+  });
 }
 
 function wrongPickFeedback(pick, attemptNo) {
@@ -217,7 +304,10 @@ function wrongPickFeedback(pick, attemptNo) {
 /** 讀取草稿，並確認是這位學生自己的、而且已經跟引導機器人學會了 */
 async function loadOwnDraft(user, draftId) {
   if (typeof draftId !== 'string' || !draftId) throw new HttpError(400, '找不到這一題，請重新上傳題目');
-  const draft = await getDoc('drafts', draftId);
+  return checkOwnDraft(user, await getDoc('drafts', draftId));
+}
+
+function checkOwnDraft(user, draft) {
   // 別人的草稿也回「找不到」，不透露它存在
   if (!draft || draft.ownerUid !== user.uid) throw new HttpError(404, '找不到這一題，請重新上傳題目');
   if (draft.tutorSolved !== true) throw new HttpError(409, '要先跟引導機器人把這一題學會，才能教笨笨喔');

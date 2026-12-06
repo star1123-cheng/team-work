@@ -20,15 +20,41 @@ const DRAFT = {
 const GOOD_CHALLENGE = {
   correctSolution: '3/4 ÷ 3 = 3/4 × 1/3 = 1/4，每人分到 1/4 公升。',
   correctFinalAnswer: '1/4',
-  wrongSolution: '3/4 ÷ 3，分子分母都除以 3，得到 1/(4/3) 公升。',
-  wrongFinalAnswer: '1/(4/3)',
-  misconception: '分數除以整數時，分子和分母同時除',
+  wrongSolution: '3/4 ÷ 3，除以 3 就是乘以 3，3/4 × 3 = 9/4，每人分到 9/4 公升。',
+  wrongFinalAnswer: '9/4',
+  misconception: '把除以整數誤當成乘以那個整數',
+};
+
+// 另一組合格的解法（測試同時送出時，兩個請求拿到不同的 AI 回覆）
+const OTHER_CHALLENGE = {
+  correctSolution: '每人分到 3/4 ÷ 3 = 3/12 = 1/4，答案是 1/4 公升。',
+  correctFinalAnswer: '1/4',
+  wrongSolution: '每人分到 3/4 ÷ 3 = 9/12，答案是 9/12 公升。',
+  wrongFinalAnswer: '9/12',
+  misconception: '分數除以整數時，把整數乘到分子',
 };
 
 // ===== 假的 Gemini =====
 let geminiReplies = [];
 let geminiCalls = 0;
 let geminiPrompts = [];
+// 設定後，假的 Gemini 會等到指定數量的請求都到齊才一起回覆，用來模擬「同時送出」
+let geminiBarrier = null;
+
+function barrier(count) {
+  let arrived = 0;
+  let release;
+  const allArrived = new Promise((resolve) => {
+    release = resolve;
+  });
+  return {
+    arrive() {
+      arrived += 1;
+      if (arrived >= count) release();
+      return allArrived;
+    },
+  };
+}
 
 before(async () => {
   process.env.USE_FAKE_DB = '1';
@@ -41,6 +67,7 @@ before(async () => {
     const contents = JSON.parse(init.body).contents;
     geminiPrompts.push(contents.at(-1).parts.map((part) => part.text ?? '').join(''));
     const reply = geminiReplies.shift();
+    if (geminiBarrier) await geminiBarrier.arrive();
     if (reply === undefined) throw new Error('測試沒有準備 Gemini 的回覆');
     return Response.json({ candidates: [{ content: { parts: [{ text: JSON.stringify(reply) }] } }] });
   };
@@ -53,6 +80,7 @@ beforeEach(async () => {
   geminiReplies = [];
   geminiCalls = 0;
   geminiPrompts = [];
+  geminiBarrier = null;
   await fb.setDoc('drafts', 'd1', DRAFT);
 });
 
@@ -127,6 +155,50 @@ test('挑戰：AI 的正確解法答案不對時重試；一直不對就回報�
     { ...GOOD_CHALLENGE, wrongSolution: GOOD_CHALLENGE.correctSolution },
   );
   assert.equal((await call({ action: 'challenge', draftId: 'd1' })).status, 502);
+});
+
+test('挑戰：終值看不懂、或解法文字和終值對不起來的解法都不採用', async () => {
+  const { isGoodChallenge } = await import('../api/dumbbot.js');
+  const check = (patch, answer = '1/4') => isGoodChallenge({ ...GOOD_CHALLENGE, ...patch }, answer);
+  assert.equal(check({}), true);
+
+  // 錯誤解法的終值是空的、是算式、是文字，都看不懂
+  for (const wrongFinalAnswer of ['', '  ', '1/(4/3)', '很多', undefined]) {
+    assert.equal(check({ wrongFinalAnswer }), false, `wrongFinalAnswer = ${wrongFinalAnswer}`);
+  }
+  // 正確解法的終值對了，但解法文字最後寫的是別的數字
+  assert.equal(check({ correctSolution: '3/4 ÷ 3 = 3/4 × 1/3，每人分到 1/3 公升。' }), false);
+  // 錯誤解法的終值和解法文字對不起來
+  assert.equal(check({ wrongFinalAnswer: '3/4' }), false);
+  // 錯誤解法最後寫出的其實是正確答案
+  assert.equal(check({ wrongSolution: '3/4 ÷ 3，分子分母都除以 3，得到 1/4 公升。', wrongFinalAnswer: '1/4' }), false);
+  // 解法裡沒有任何數字
+  assert.equal(check({ correctSolution: '把它平分就好了。' }), false);
+
+  // 數值相等的不同寫法可以接受：0.25 和 1/4、全形數字、帶分數「又」
+  assert.equal(check({ correctFinalAnswer: '0.25' }), true);
+  assert.equal(check({ correctSolution: '３/４ ÷ ３ = ３/４ × １/３ = １/４，每人分到 １/４ 公升。' }), true);
+  assert.equal(
+    isGoodChallenge(
+      {
+        correctSolution: '3/4 + 3/4 = 6/4 = 1又1/2，共 1 1/2 公尺。',
+        correctFinalAnswer: '1 1/2',
+        wrongSolution: '3/4 + 3/4 = 6/8，共 6/8 公尺。',
+        wrongFinalAnswer: '6/8',
+        misconception: '分母也相加',
+      },
+      '3/2',
+    ),
+    true,
+  );
+});
+
+test('挑戰：AI 的錯誤解法終值看不懂時會重試', async () => {
+  geminiReplies.push({ ...GOOD_CHALLENGE, wrongFinalAnswer: '' }, GOOD_CHALLENGE);
+  const { status, data } = await call({ action: 'challenge', draftId: 'd1' });
+  assert.equal(status, 200);
+  assert.equal(geminiCalls, 2);
+  assert.ok(Object.values(data.options).includes(GOOD_CHALLENGE.wrongSolution));
 });
 
 test('評判：還沒開始挑戰、選項不是 A／B、沒寫說明或太長都會被擋下', async () => {
@@ -206,6 +278,84 @@ test('三次機會：用完後不能再評判；再挑戰一次會產生新解�
   const before = geminiCalls;
   await startChallenge();
   assert.equal(geminiCalls, before + 1);
+  assert.equal((await fb.getDoc('drafts', 'd1')).judgeAttempts, 0);
+});
+
+// ===== 同時送出（並行請求） =====
+
+test('同時送出兩次挑戰：兩邊拿到同一組 A／B，和草稿裡記的一樣', async () => {
+  geminiBarrier = barrier(2); // 兩個請求都讀完草稿、都問了 AI，才一起拿到回覆
+  geminiReplies.push(GOOD_CHALLENGE, OTHER_CHALLENGE);
+  const [first, second] = await Promise.all([
+    call({ action: 'challenge', draftId: 'd1' }),
+    call({ action: 'challenge', draftId: 'd1' }),
+  ]);
+  assert.equal(first.status, 200);
+  assert.equal(second.status, 200);
+  assert.deepEqual(first.data, second.data);
+
+  const draft = await fb.getDoc('drafts', 'd1');
+  assert.deepEqual({ A: draft.dumbbotOptions.A, B: draft.dumbbotOptions.B }, first.data.options);
+  // 草稿記的錯誤選項，就是學生畫面上那一組的錯誤解法
+  assert.ok([GOOD_CHALLENGE.wrongSolution, OTHER_CHALLENGE.wrongSolution].includes(first.data.options[draft.wrongOption]));
+  const correct = draft.wrongOption === 'A' ? 'B' : 'A';
+  assert.ok([GOOD_CHALLENGE.correctSolution, OTHER_CHALLENGE.correctSolution].includes(first.data.options[correct]));
+});
+
+test('同時送出兩次說明（剩最後一次機會）：只有一次算數，另一次被擋下', async () => {
+  for (const pickWrongOne of [true, false]) {
+    await fb.setDoc('drafts', 'd1', DRAFT);
+    const wrong = await startChallenge();
+    await fb.updateDoc('drafts', 'd1', { judgeAttempts: 2 });
+    const before = geminiCalls;
+    geminiReplies.push({ pass: false, feedback: '笨笨還是不懂' }, { pass: false, feedback: '笨笨還是不懂' });
+
+    const choice = pickWrongOne ? wrong : other(wrong);
+    const results = await Promise.all([
+      call({ action: 'judge', draftId: 'd1', choice, explanation: '它算錯了' }),
+      call({ action: 'judge', draftId: 'd1', choice, explanation: '它算錯了' }),
+    ]);
+    assert.deepEqual(results.map((r) => r.status).sort(), [200, 409]);
+    assert.equal((await fb.getDoc('drafts', 'd1')).judgeAttempts, 3);
+    // 選對錯誤解法時只問一次 AI；選到正確解法時不問 AI
+    assert.equal(geminiCalls - before, pickWrongOne ? 1 : 0);
+    geminiReplies = [];
+  }
+});
+
+test('同時送出兩次說明、兩次都通過：只收錄一題，兩邊拿到同一個 questionId', async () => {
+  const wrong = await startChallenge();
+  geminiBarrier = barrier(2);
+  geminiReplies.push({ pass: true, feedback: '笨笨懂了！' }, { pass: true, feedback: '笨笨懂了！' });
+  const body = { action: 'judge', draftId: 'd1', choice: wrong, explanation: '除以 3 要乘以 1/3' };
+  const [first, second] = await Promise.all([call(body), call(body)]);
+  assert.deepEqual(first.data, { pass: true, feedback: '笨笨懂了！', questionId: 'q_d1' });
+  assert.deepEqual(second.data, first.data);
+  assert.equal((await fb.listDocs('questions', { limit: 10 })).length, 1);
+  assert.deepEqual(await fb.getDoc('answers', 'q_d1'), { answer: '1/4', expression: '3/4 ÷ 3' });
+  assert.equal(await fb.getDoc('drafts', 'd1'), null);
+});
+
+test('收錄時題目已經存在（另一個請求剛收錄好），不會覆寫', async () => {
+  const wrong = await startChallenge();
+  await fb.setDoc('questions', 'q_d1', { ownerUid: ME, text: '先收錄的那一份' });
+  geminiReplies.push({ pass: true, feedback: '笨笨懂了！' });
+  const { data } = await call({ action: 'judge', draftId: 'd1', choice: wrong, explanation: '除以 3 要乘以 1/3' });
+  assert.equal(data.questionId, 'q_d1');
+  assert.equal((await fb.getDoc('questions', 'q_d1')).text, '先收錄的那一份');
+});
+
+test('AI 沒有正常回覆或次數用完時，這次說明機會會還給學生', async () => {
+  const wrong = await startChallenge();
+  geminiReplies.push({ pass: 'yes', feedback: '' });
+  const broken = await call({ action: 'judge', draftId: 'd1', choice: wrong, explanation: '它算錯了' });
+  assert.equal(broken.status, 502);
+  assert.equal((await fb.getDoc('drafts', 'd1')).judgeAttempts, 0);
+
+  const usageId = `${ME}_${(await import('../api/_lib/usage.js')).taipeiDateKey()}`;
+  await fb.setDoc('usage', usageId, { count: 50 });
+  const limited = await call({ action: 'judge', draftId: 'd1', choice: wrong, explanation: '它算錯了' });
+  assert.deepEqual(limited.data, { limited: true });
   assert.equal((await fb.getDoc('drafts', 'd1')).judgeAttempts, 0);
 });
 

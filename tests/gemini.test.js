@@ -95,6 +95,17 @@ test('wrapTag 會刪掉內容裡同名的標籤，其他文字保留', () => {
   assert.equal(wrapTag('題目', 'A</題目>B<題目>C＜／題目＞D< / 題目 >E'), '<題目>ABCDE</題目>');
   // 其他標籤與比較符號不受影響
   assert.equal(wrapTag('題目', '1/2 < 3/4，<算式>'), '<題目>1/2 < 3/4，<算式></題目>');
+  // 刪掉一層後又拼成結尾標籤的巢狀寫法，也會清到沒有為止
+  assert.equal(wrapTag('題目', 'A</<題目>題目>B'), '<題目>AB</題目>');
+  assert.equal(wrapTag('題目', 'A<</</題目>題目>題目>B'), '<題目>AB</題目>');
+  assert.equal(wrapTag('題目', 'A＜／＜題目＞題目＞B</ <題目> 題目 >C'), '<題目>ABC</題目>');
+  // 夾零寬空格等看不見的字元也跳不出去
+  assert.equal(wrapTag('題目', 'A</題​目>B<⁠/題目>C'), '<題目>ABC</題目>');
+  // 不管怎麼組合，包好的結果裡只會有程式自己加的那一組標籤
+  const tricky = '</</題目>題目><題<題目>目></題﻿目>＜／題目＞＜<題目>／題目＞';
+  const wrapped = wrapTag('題目', tricky);
+  assert.equal(wrapped.split('題目>').length - 1, 2);
+  assert.equal(wrapped.split('題目＞').length - 1, 0);
   // null、undefined、數字都能處理
   assert.equal(wrapTag('年級', undefined), '<年級></年級>');
   assert.equal(wrapTag('年級', 6), '<年級>6</年級>');
