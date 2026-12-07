@@ -76,10 +76,39 @@ test('加強模型用完時退回預設模型', async () => {
   assert.deepEqual(calls, [DEFAULT_STRONG_MODEL, DEFAULT_MODEL]);
 });
 
-test('全部模型都用完時，回給學生「請等一下再試」', async () => {
-  fakeGemini([429, 503]);
-  await assert.rejects(generate({ prompt: '題目' }), { status: 503, message: '大家同時在用 AI，請等一下再試' });
+test('全部模型都忙線時，等一下再從第一個模型重試一輪', async () => {
+  fakeGemini([503, 503, 200]);
+  const result = await generate({ prompt: '題目', json: true, retryDelayMs: 0 });
+  assert.deepEqual(result, { ok: true });
+  assert.deepEqual(calls, [DEFAULT_MODEL, DEFAULT_FALLBACK_MODELS[0], DEFAULT_MODEL]);
+});
+
+test('重試一輪後還是全部忙線，回給學生「請等一下再試」', async () => {
+  fakeGemini([429, 503, 503, 429]);
+  await assert.rejects(generate({ prompt: '題目', retryDelayMs: 0 }), {
+    status: 503,
+    message: '大家同時在用 AI，請等一下再試',
+  });
+  assert.equal(calls.length, 4);
+});
+
+test('剩下的時間不夠時不重試，直接回「請等一下再試」', async () => {
+  fakeGemini([503, 503, 200]);
+  await assert.rejects(generate({ prompt: '題目', timeoutMs: 5000, retryDelayMs: 0 }), { status: 503 });
   assert.equal(calls.length, 2);
+});
+
+test('最後一個模型回 500、404 這類錯誤時不重試', async () => {
+  fakeGemini([503, 500, 200]);
+  await assert.rejects(generate({ prompt: '題目', retryDelayMs: 0 }), { status: 502 });
+  assert.equal(calls.length, 2);
+});
+
+test('備援清單可以設定多個模型，依序嘗試', async () => {
+  process.env.GEMINI_FALLBACK_MODELS = 'gemini-3.1-flash-lite,gemini-3.8-flash';
+  fakeGemini([503, 503, 200]);
+  await generate({ prompt: '題目', retryDelayMs: 0 });
+  assert.deepEqual(calls, [DEFAULT_MODEL, 'gemini-3.1-flash-lite', 'gemini-3.8-flash']);
 });
 
 test('金鑰或請求有問題（400、403）時不換模型', async () => {
