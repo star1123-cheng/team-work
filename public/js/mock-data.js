@@ -5,16 +5,24 @@
 // - 這些全部是示範用的假資料，學生代號一律用不存在的 999 班，不可放真實姓名。
 // - 欄位格式依照 docs/合作分工表.md 第七節，改格式前要先三人討論。
 
-// 機器人名稱與造型的預設清單（暫定，第 3 天會議與余○靜確認後定案，
-// 定案後 firestore.rules 的清單也要一起改）
+// 機器人的預設清單（依余○靜的機器人工坊 public/js/ui/robot-catalog.js）。
+// 這裡改了，firestore.rules 的 validRobot() 也要一起改。
+// ROBOT_NAMES：舊版的固定名字，暱稱製造所會把它當成預設值；新的暱稱由三段詞組成，只檢查是不是 2～10 個中文字。
 export const ROBOT_NAMES = ['閃電號', '火箭號', '星光號', '鋼鐵號', '旋風號', '彩虹號'];
-export const ROBOT_SKINS = ['blue', 'red', 'green'];
+// 閃電型（classic）可以選三種顏色，其他造型只有專屬配色 original
+export const CLASSIC_ROBOT_ID = 'classic';
+export const CLASSIC_SKINS = ['blue', 'red', 'green'];
+export const OTHER_ROBOT_IDS = ['dragon', 'rabbit', 'shadow', 'angel', 'titan', 'cat', 'cosmic'];
+export const ROBOT_IDS = [CLASSIC_ROBOT_ID, ...OTHER_ROBOT_IDS];
+export const ROBOT_SKINS = [...CLASSIC_SKINS, 'original'];
+export const ROBOT_NAME_PATTERN = /^[一-龥]{2,10}$/;
 
 // 登入後的使用者資料（7-2 users/{uid}，另外附上 uid）
 export const mockUser = {
   uid: 'mock-99901',
   studentCode: '99901',
   classId: '999',
+  robotId: 'classic',
   robotName: '閃電號',
   robotSkin: 'blue',
 };

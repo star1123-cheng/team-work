@@ -52,8 +52,8 @@ let currentUser = null;
 
 /**
  * 登入。code 是 5 位數代號（例如 99901），password 是老師發的密碼。
- * 回傳使用者資料 { uid, studentCode, classId, robotName, robotSkin }。
- * 還沒選機器人的學生，robotName、robotSkin 會是 null。
+ * 回傳使用者資料 { uid, studentCode, classId, robotId, robotName, robotSkin }。
+ * 還沒選機器人的學生，robotId、robotName、robotSkin 會是 null。
  */
 export async function login(code, password) {
   const studentCode = String(code ?? '').trim();
@@ -111,6 +111,43 @@ export async function getCurrentUser() {
   if (!user) return null;
   const studentCode = String(user.email ?? '').split('@')[0];
   currentUser = await loadUserProfile(fb, user.uid, studentCode);
+  return { ...currentUser };
+}
+
+/**
+ * 儲存自己的機器人（機器人工坊按下「裝備」時呼叫）。
+ * robotId：造型編號，例如 'classic'、'dragon'（清單見 mock-data.js 的 ROBOT_IDS）
+ * robotSkin：閃電型 classic 是 'blue'、'red'、'green'，其他造型一律是 'original'
+ * robotName：暱稱，2～10 個中文字
+ * 回傳更新後的使用者資料（和 login() 相同格式）。
+ */
+export async function saveRobot({ robotId, robotSkin, robotName } = {}) {
+  const robot = {
+    robotId: String(robotId ?? ''),
+    robotSkin: String(robotSkin ?? ''),
+    robotName: String(robotName ?? '').trim(),
+  };
+  if (!isValidRobot(robot)) throw new ApiError('機器人的造型或暱稱不正確，請重新選擇');
+
+  const user = await requireUser();
+  const mode = await getMode();
+  if (mode !== 'live') {
+    if (mode === 'mock') await delay();
+    // 假資料模式：存在瀏覽器裡，重新整理後還在
+    writeStorage('localStorage', robotStorageKey(user.studentCode), JSON.stringify(robot));
+    currentUser = { ...user, ...robot };
+    return { ...currentUser };
+  }
+
+  const fb = await loadFirebase();
+  // 欄位要和 firestore.rules 的 validUser() 完全一致，多一個或少一個都會被拒絕
+  const data = { studentCode: user.studentCode, classId: user.classId, ...robot };
+  try {
+    await fb.fsMod.setDoc(fb.fsMod.doc(fb.db, 'users', user.uid), data);
+  } catch (err) {
+    throw new ApiError('儲存機器人失敗，請稍後再試', { cause: err });
+  }
+  currentUser = { ...user, ...robot };
   return { ...currentUser };
 }
 
@@ -269,6 +306,7 @@ export const api = {
   logout,
   getCurrentUser,
   getMode,
+  saveRobot,
   scan,
   confirmProblem,
   tutor,
@@ -375,7 +413,7 @@ function loadFirebase() {
 }
 
 async function loadUserProfile(fb, uid, studentCode) {
-  const fallback = { uid, studentCode, classId: studentCode.slice(0, 3), robotName: null, robotSkin: null };
+  const fallback = { uid, studentCode, classId: studentCode.slice(0, 3), robotId: null, robotName: null, robotSkin: null };
   try {
     const snap = await fb.fsMod.getDoc(fb.fsMod.doc(fb.db, 'users', uid));
     return snap.exists() ? { ...fallback, ...toPlainData(snap.data()), uid } : fallback;
@@ -388,10 +426,34 @@ async function loadUserProfile(fb, uid, studentCode) {
 function fakeUserFor(studentCode, mode) {
   return {
     ...mock.mockUser,
+    ...readSavedRobot(studentCode),
     uid: `${mode}-${studentCode}`,
     studentCode,
     classId: studentCode.slice(0, 3),
   };
+}
+
+// 機器人的檢查規則和 firestore.rules 的 validRobot()、validUser() 相同
+function isValidRobot({ robotId, robotSkin, robotName }) {
+  const skinOk = robotId === mock.CLASSIC_ROBOT_ID
+    ? mock.CLASSIC_SKINS.includes(robotSkin)
+    : mock.OTHER_ROBOT_IDS.includes(robotId) && robotSkin === 'original';
+  return skinOk && mock.ROBOT_NAME_PATTERN.test(robotName);
+}
+
+function robotStorageKey(studentCode) {
+  return `teachbot.robot.${studentCode}`;
+}
+
+/** 假資料模式存在瀏覽器裡的機器人；沒有或格式不對時回傳空物件 */
+function readSavedRobot(studentCode) {
+  try {
+    const saved = JSON.parse(readStorage('localStorage', robotStorageKey(studentCode)) ?? 'null');
+    if (!saved || !isValidRobot(saved)) return {};
+    return { robotId: saved.robotId, robotSkin: saved.robotSkin, robotName: saved.robotName };
+  } catch {
+    return {};
+  }
 }
 
 function loginErrorMessage(code) {
