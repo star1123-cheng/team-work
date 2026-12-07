@@ -38,4 +38,6 @@ desktop.ini
 
 # ===== 記錄檔 =====
 *.log
+# 本機試跑腳本的輸出（例如 scripts/dumbbot-trial.mjs）
+scripts/*-result.json
 npm-debug.log*
