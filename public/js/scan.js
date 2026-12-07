@@ -370,6 +370,9 @@ export function createScanView(container, { onConfirmed, onBack } = {}) {
       confirmGuard.invalidate();
       resultBox.hidden = true;
       resultBox.replaceChildren();
+      if (isConfirming) {
+        showStatus(createNotice('題目已修改，請等目前驗算結束後再重新按「確認題目」。'));
+      }
       syncConfirmButton();
     },
     { signal },
