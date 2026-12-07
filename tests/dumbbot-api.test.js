@@ -178,6 +178,33 @@ test('挑戰：AI 的正確解法答案不對時重試；一直不對就回報�
   assert.equal((await call({ action: 'challenge', draftId: 'd1' })).status, 502);
 });
 
+test('挑戰：錯誤解法剛好算出正確答案時，重試會告訴 AI 原因', async () => {
+  // 3/4 ÷ 3「只把分子除以 3」剛好也是 1/4（2026-12-07 用真的 Gemini 試跑時遇到）
+  const lucky = {
+    ...GOOD_CHALLENGE,
+    wrongSolution: '3/4 ÷ 3，把分子 3 除以 3 等於 1，分母 4 不變，每人分到 1/4 公升。',
+    wrongFinalAnswer: '1/4',
+  };
+  geminiReplies.push(lucky, GOOD_CHALLENGE);
+  assert.equal((await call({ action: 'challenge', draftId: 'd1' })).status, 200);
+  assert.equal(geminiCalls, 2);
+  assert.equal(geminiPrompts[0].includes('上一次'), false);
+  assert.ok(geminiPrompts[1].includes('錯誤解法算出的答案剛好等於正確答案'));
+
+  const { challengeProblem } = await import('../api/dumbbot.js');
+  assert.equal(challengeProblem(GOOD_CHALLENGE, '1/4'), null);
+  assert.match(challengeProblem(lucky, '1/4'), /剛好等於正確答案/);
+});
+
+test('挑戰：解法裡自己更正或用問號洩漏哪個是錯的，不採用', async () => {
+  const { challengeProblem } = await import('../api/dumbbot.js');
+  // 2026-12-07 試跑時 AI 寫出「算出 1/4 公升？不對，算出 3/1 公升」
+  for (const giveaway of ['算出 1/4 公升？不對，算出 9/4 公升。', '這樣好像怪怪的，每人分到 9/4 公升。', '我可能算錯了，每人分到 9/4 公升。']) {
+    const reason = challengeProblem({ ...GOOD_CHALLENGE, wrongSolution: `3/4 ÷ 3 = 3/4 × 3，${giveaway}` }, '1/4');
+    assert.match(reason, /洩漏/, giveaway);
+  }
+});
+
 test('挑戰：終值看不懂、或解法文字和終值對不起來的解法都不採用', async () => {
   const { isGoodChallenge } = await import('../api/dumbbot.js');
   const check = (patch, answer = '1/4') => isGoodChallenge({ ...GOOD_CHALLENGE, ...patch }, answer);

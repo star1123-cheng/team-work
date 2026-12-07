@@ -130,40 +130,67 @@ async function generateSolutions(draft) {
     wrapTag('算式', draft.expression),
   ].join('\n');
 
+  let retryHint = '';
   for (let i = 0; i < CHALLENGE_TRIES; i += 1) {
-    const result = await generate({ system, prompt, json: true, schema: CHALLENGE_SCHEMA, temperature: 0.8 });
-    if (isGoodChallenge(result, draft.answer)) {
+    const result = await generate({
+      system,
+      prompt: prompt + retryHint,
+      json: true,
+      schema: CHALLENGE_SCHEMA,
+      temperature: 0.8,
+    });
+    const problem = challengeProblem(result, draft.answer);
+    if (!problem) {
       return {
         correctSolution: result.correctSolution.trim(),
         wrongSolution: result.wrongSolution.trim(),
         misconception: result.misconception.trim().slice(0, 100),
       };
     }
-    console.warn('[dumbbot] AI 產生的解法沒有通過程式檢查，重試');
+    console.warn(`[dumbbot] AI 產生的解法沒有通過程式檢查（${problem}），重試`);
+    // 重試時告訴 AI 上一次哪裡不合格，避免它又寫出同一種解法
+    retryHint = `\n上一次寫的解法沒有通過檢查：${problem}。請照規定重新寫，必要時換一種迷思概念。`;
   }
   throw new HttpError(502, '笨笨想不出來，請再按一次試試看');
 }
 
+// 會洩漏「這個解法是錯的」的字眼（提示詞也有規定，這裡由程式再擋一次）
+const GIVEAWAY_WORDS = /不對|錯|怪怪|好像|[?？]/;
+
+/** AI 寫的解法是否合格（給測試與試跑腳本使用） */
+export function isGoodChallenge(result, answer) {
+  return challengeProblem(result, answer) === null;
+}
+
 /**
- * 由程式檢查 AI 寫的解法，不相信 AI 自己說的：
+ * 由程式檢查 AI 寫的解法，不相信 AI 自己說的；合格回傳 null，不合格回傳原因（會寫進重試的提示）：
  *   1. 正確解法的終值要等於草稿的答案；錯誤解法的終值要看得懂，而且不等於答案。
  *   2. 解法文字最後寫出的數字要等於它的終值，避免畫面上的解法和終值對不起來
  *      （例如終值填 1/4，解法文字卻寫「每人分到 1/3 公升」）。
  */
-export function isGoodChallenge(result, answer) {
+export function challengeProblem(result, answer) {
   const texts = [result?.correctSolution, result?.wrongSolution, result?.misconception];
-  if (!texts.every((t) => typeof t === 'string' && t.trim().length > 0 && t.length <= 400)) return false;
-  if (result.correctSolution.trim() === result.wrongSolution.trim()) return false;
+  if (!texts.every((t) => typeof t === 'string' && t.trim().length > 0 && t.length <= 400)) {
+    return '有欄位是空的或太長';
+  }
+  if (result.correctSolution.trim() === result.wrongSolution.trim()) return '兩種解法一模一樣';
+  // AI 有時會在錯誤解法裡自己更正（例如「算出 1/4？不對，是 3」），學生一看就知道哪個錯了
+  if (GIVEAWAY_WORDS.test(result.correctSolution) || GIVEAWAY_WORDS.test(result.wrongSolution)) {
+    return '解法裡不能出現「不對」「錯」「好像」或問號這類會洩漏哪個是錯的字';
+  }
 
   const correct = parseAnswer(answer);
   const correctFinal = parseAnswer(String(result.correctFinalAnswer ?? ''));
   const wrongFinal = parseAnswer(String(result.wrongFinalAnswer ?? ''));
   // 終值看不懂（空字串、1/(4/3) 這類算式）就不採用
-  if (!correct || !correctFinal || !wrongFinal) return false;
-  if (!rationalEquals(correctFinal, correct)) return false;
-  if (rationalEquals(wrongFinal, correct)) return false;
+  if (!correct) return '題目答案的格式看不懂';
+  if (!correctFinal || !wrongFinal) return '答案要只寫一個整數、小數、分數或帶分數';
+  if (!rationalEquals(correctFinal, correct)) return '正確解法算出的答案不是正確答案';
+  if (rationalEquals(wrongFinal, correct)) return '錯誤解法算出的答案剛好等於正確答案，學生會找不出錯誤';
 
-  return endsWithValue(result.correctSolution, correctFinal) && endsWithValue(result.wrongSolution, wrongFinal);
+  if (!endsWithValue(result.correctSolution, correctFinal)) return '正確解法最後寫的數字和答案不一致';
+  if (!endsWithValue(result.wrongSolution, wrongFinal)) return '錯誤解法最後寫的數字和答案不一致';
+  return null;
 }
 
 // 解法文字裡的數字：帶分數 1 1/2、分數 3/4、小數 0.25 或 .5、整數 12（依序比對，先比長的寫法）。
