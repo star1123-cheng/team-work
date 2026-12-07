@@ -10,6 +10,11 @@
 //      例如審題時「AI 的算式和答案對不上」要重試的那一次；它用完時會自動退回 1、2。
 //   三者都可以用環境變數 GEMINI_MODEL、GEMINI_FALLBACK_MODELS（逗號分隔，寫 none 代表不用備援）、
 //   GEMINI_MODEL_STRONG 更換，不必改程式。學生不能選模型，模型只在後端決定。
+//   注意：GEMINI_FALLBACK_MODELS 會「整個取代」預設的備援清單，要加模型時記得把原本的也寫進去，
+//   例如 gemini-3.1-flash-lite,gemini-3.8-flash。
+//
+// 忙線重試：清單裡的模型全部回 503（忙碌）或 429（太頻繁）時，等 1.5～2.5 秒（隨機錯開，
+//   避免全班同時重試）再從頭試一輪，最多重試 1 輪；剩下的時間不夠就不重試，總時間不超過逾時設定。
 //
 // 使用範例：
 //   import { generate, loadPrompt, imageFromDataUrl } from './_lib/gemini.js';
@@ -42,6 +47,7 @@
 //   - 把資料放進 <標籤> 時用 wrapTag('題目', text)，學生就無法用「</題目>」跳出標籤。
 
 import { readFile } from 'node:fs/promises';
+import { setTimeout as sleep } from 'node:timers/promises';
 import { HttpError } from './http.js';
 
 export const DEFAULT_MODEL = 'gemini-3.5-flash-lite';
@@ -53,6 +59,15 @@ const ALLOWED_IMAGE_TYPES = new Set(['image/jpeg', 'image/png', 'image/webp']);
 const MODEL_NAME = /^[a-z0-9][a-z0-9.-]{0,63}$/;
 // 這些狀態碼代表「換一個模型可能就會成功」；400、403 是請求或金鑰的問題，換模型也沒用
 const TRY_NEXT_MODEL = new Set([404, 429, 500, 503]);
+// 這些狀態碼代表「等一下通常就會好」：全部模型都回這些時，等幾秒再試一輪
+const BUSY = new Set([429, 503]);
+/** 全部模型都忙線時，最多再重試幾輪 */
+export const BUSY_RETRY_ROUNDS = 1;
+// 重試前等待的毫秒數：1500～2500 隨機，避免全班同時重試又一起撞到忙線
+const BUSY_RETRY_DELAY_MS = 1500;
+const BUSY_RETRY_JITTER_MS = 1000;
+// 重試前至少要剩這麼多時間，否則直接回「請等一下再試」（避免重試到一半逾時）
+const MIN_TIME_FOR_RETRY_MS = 8000;
 
 function modelFromEnv(name, fallback) {
   const value = process.env[name]?.trim();
@@ -105,6 +120,7 @@ export function modelChain({ strong = false } = {}) {
  * @param {number} [options.temperature]  隨機程度，不給就用模型預設值
  * @param {number} [options.timeoutMs]    逾時毫秒數，預設 30 秒（包含換備援模型的時間）
  * @param {boolean} [options.strong]      true 時先用加強模型（次數很少，只在重試或困難情況使用）
+ * @param {number} [options.retryDelayMs] 全部模型忙線時，重試前等幾毫秒；不給就隨機 1500～2500（測試時才需要給）
  * @returns {Promise<string|object>} json 為 true 時回傳物件，否則回傳文字
  */
 export async function generate({
@@ -117,6 +133,7 @@ export async function generate({
   temperature,
   timeoutMs = 30_000,
   strong = false,
+  retryDelayMs,
 } = {}) {
   const apiKey = process.env.GEMINI_API_KEY;
   if (!apiKey) throw new Error('沒有設定 GEMINI_API_KEY');
@@ -139,37 +156,54 @@ export async function generate({
   const body = { contents, generationConfig };
   if (system) body.systemInstruction = { parts: [{ text: String(system) }] };
 
-  // 所有模型共用同一個逾時，換備援模型不會讓學生等得更久
+  // 所有模型（包含忙線重試）共用同一個逾時，換備援模型或重試都不會讓學生等得更久
   const signal = AbortSignal.timeout(timeoutMs);
+  const deadline = Date.now() + timeoutMs;
   const payload = JSON.stringify(body);
   const models = modelChain({ strong });
 
   let res;
-  for (const [index, model] of models.entries()) {
-    try {
-      res = await fetch(`${API_BASE}/${encodeURIComponent(model)}:generateContent`, {
-        method: 'POST',
-        headers: { 'Content-Type': 'application/json', 'x-goog-api-key': apiKey },
-        body: payload,
-        signal,
-      });
-    } catch (err) {
-      console.error('[gemini] 連線失敗：', err?.name);
-      throw new HttpError(504, 'AI 想太久了，請再試一次');
-    }
-    if (res.ok) break;
+  rounds: for (let round = 0; ; round += 1) {
+    for (const [index, model] of models.entries()) {
+      try {
+        res = await fetch(`${API_BASE}/${encodeURIComponent(model)}:generateContent`, {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json', 'x-goog-api-key': apiKey },
+          body: payload,
+          signal,
+        });
+      } catch (err) {
+        console.error('[gemini] 連線失敗：', err?.name);
+        throw new HttpError(504, 'AI 想太久了，請再試一次');
+      }
+      if (res.ok) break rounds;
 
-    // 只記錄模型名稱與狀態碼，不記錄回應內容（避免把請求內容寫進記錄檔）
-    const nextModel = models[index + 1];
-    if (TRY_NEXT_MODEL.has(res.status) && nextModel) {
-      console.warn(`[gemini] ${model} 回應 ${res.status}，改用 ${nextModel}`);
+      // 只記錄模型名稱與狀態碼，不記錄回應內容（避免把請求內容寫進記錄檔）
       await res.body?.cancel().catch(() => {}); // 丟掉這次的回應內容，釋放連線
-      continue;
+      const nextModel = models[index + 1];
+      if (TRY_NEXT_MODEL.has(res.status) && nextModel) {
+        console.warn(`[gemini] ${model} 回應 ${res.status}，改用 ${nextModel}`);
+        continue;
+      }
+
+      // 最後一個模型也忙線：還有重試次數、時間也夠，就等一下再從第一個模型試一輪
+      if (BUSY.has(res.status)) {
+        const wait = retryDelayMs ?? BUSY_RETRY_DELAY_MS + Math.floor(Math.random() * BUSY_RETRY_JITTER_MS);
+        if (round < BUSY_RETRY_ROUNDS && deadline - Date.now() >= wait + MIN_TIME_FOR_RETRY_MS) {
+          console.warn(`[gemini] ${model} 回應 ${res.status}，全部模型都忙線，${wait} 毫秒後重試`);
+          try {
+            await sleep(wait, undefined, { signal });
+          } catch {
+            throw new HttpError(504, 'AI 想太久了，請再試一次');
+          }
+          continue rounds;
+        }
+        console.error(`[gemini] ${model} API 錯誤，狀態碼：`, res.status);
+        throw new HttpError(503, '大家同時在用 AI，請等一下再試');
+      }
+      console.error(`[gemini] ${model} API 錯誤，狀態碼：`, res.status);
+      throw new HttpError(502, 'AI 暫時無法回應，請稍後再試');
     }
-    console.error(`[gemini] ${model} API 錯誤，狀態碼：`, res.status);
-    // 429 額度用完、503 忙碌：等一下通常就會好
-    if (res.status === 429 || res.status === 503) throw new HttpError(503, '大家同時在用 AI，請等一下再試');
-    throw new HttpError(502, 'AI 暫時無法回應，請稍後再試');
   }
 
   const data = await res.json();
