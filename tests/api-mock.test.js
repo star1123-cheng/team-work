@@ -17,6 +17,38 @@ test('登入：代號格式檢查與回傳使用者資料', async () => {
   assert.ok(user.robotName);
 });
 
+test('儲存機器人：合法的組合可以存，不合法的會被擋下', async () => {
+  await api.login('99901', '');
+  const saved = await api.saveRobot({ robotId: 'dragon', robotSkin: 'original', robotName: '勇敢火箭隊長' });
+  assert.equal(saved.robotId, 'dragon');
+  assert.equal(saved.robotName, '勇敢火箭隊長');
+  assert.equal((await api.getCurrentUser()).robotSkin, 'original');
+  assert.equal((await api.saveRobot({ robotId: 'classic', robotSkin: 'red', robotName: '閃電號' })).robotSkin, 'red');
+
+  const bad = [
+    { robotId: 'classic', robotSkin: 'original', robotName: '閃電號' }, // 閃電型沒有專屬配色
+    { robotId: 'dragon', robotSkin: 'blue', robotName: '閃電號' }, // 其他造型不能選顏色
+    { robotId: 'unicorn', robotSkin: 'original', robotName: '閃電號' }, // 沒有這個造型
+    { robotId: 'cat', robotSkin: 'original', robotName: 'Hello' }, // 暱稱不是中文
+    { robotId: 'cat', robotSkin: 'original', robotName: '閃' }, // 太短
+    { robotId: 'cat', robotSkin: 'original', robotName: '一二三四五六七八九十一' }, // 太長
+  ];
+  for (const robot of bad) await assert.rejects(api.saveRobot(robot), ApiError);
+});
+
+test('暱稱製造所的每一個詞與舊名字都符合暱稱規則', async () => {
+  const { NICKNAME_PARTS } = await import('../public/js/ui/nickname-catalog.js');
+  const { ROBOT_NAMES, ROBOT_NAME_PATTERN } = await import('../public/js/mock-data.js');
+  const [first, second, title] = NICKNAME_PARTS.map(({ words }) => words);
+  const longest = [first, second, title].map((words) => words.reduce((a, b) => (b.length > a.length ? b : a))).join('');
+  for (const name of [...ROBOT_NAMES, `${first[0]}${second[0]}${title[0]}`, longest]) {
+    assert.match(name, ROBOT_NAME_PATTERN, `「${name}」應該符合暱稱規則`);
+  }
+  for (const words of [first, second, title]) {
+    for (const word of words) assert.match(word, /^[一-龥]+$/u, `「${word}」應該全是中文字`);
+  }
+});
+
 test('① 掃描與確認題目', async () => {
   await assert.rejects(api.scan('not-an-image'), ApiError);
   assert.ok((await api.scan('data:image/jpeg;base64,AAAA')).text);

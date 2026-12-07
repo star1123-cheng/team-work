@@ -30,15 +30,25 @@ service cloud.firestore {
       return isStudentAccount() && request.auth.uid == uid;
     }
 
-    // 機器人名稱與造型只能從預設清單挑選
-    // （暫定清單，第 3 天會議定案後，要和 public/js/mock-data.js 的 ROBOT_NAMES、ROBOT_SKINS 一起改）
+    // 機器人造型只能從預設清單挑選（依 public/js/ui/robot-catalog.js）：
+    //   閃電型 classic 可選 blue、red、green；其他造型只有專屬配色 original。
+    // 清單要和 public/js/mock-data.js 的 CLASSIC_SKINS、OTHER_ROBOT_IDS 一起改。
+    function validRobot(data) {
+      return (data.robotId == 'classic' && data.robotSkin in ['blue', 'red', 'green'])
+        || (data.robotId in ['dragon', 'rabbit', 'shadow', 'angel', 'titan', 'cat', 'cosmic']
+            && data.robotSkin == 'original');
+    }
+
+    // 暱稱由暱稱製造所的詞組成，這裡只檢查是 2～10 個中文字（和 mock-data.js 的 ROBOT_NAME_PATTERN 相同），
+    // 避免寫入英文、符號或過長的文字
     function validUser(data) {
-      return data.keys().hasOnly(['studentCode', 'classId', 'robotName', 'robotSkin'])
-        && data.keys().hasAll(['studentCode', 'classId', 'robotName', 'robotSkin'])
+      return data.keys().hasOnly(['studentCode', 'classId', 'robotId', 'robotName', 'robotSkin'])
+        && data.keys().hasAll(['studentCode', 'classId', 'robotId', 'robotName', 'robotSkin'])
         && data.studentCode == studentCode()
         && data.classId == studentCode()[0:3]
-        && data.robotName in ['閃電號', '火箭號', '星光號', '鋼鐵號', '旋風號', '彩虹號']
-        && data.robotSkin in ['blue', 'red', 'green'];
+        && data.robotName is string
+        && data.robotName.matches('^[一-龥]{2,10}$')
+        && validRobot(data);
     }
 
     // 使用者：只能讀寫自己的資料，不能刪除
