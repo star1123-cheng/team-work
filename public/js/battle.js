@@ -1,19 +1,21 @@
 import { api, MOCK_MODE } from './api.js';
-import { mockBattleState, mockComputerQuestions } from './mock-data.js';
-import { ART_PATH, setRobotArt } from './ui/art.js';
+import { mockComputerQuestions } from './mock-data.js';
+import { ART_PATH, setBattleRobotArt, setRobotArt } from './ui/art.js';
 import { formatRobotNickname } from './ui/nickname-catalog.js';
 import { audio } from './ui/audio-manager.js';
 import { withBusyButton } from './ui/components.js';
 import { createBattleEffects, prepareBattleEffects } from './ui/battle-effects.js';
 import { createBattleResult } from './ui/battle-result.js';
 import { makeText, skillContents } from './ui/skill-card.js';
+import * as rules from './battle-rules.js';
 
 const phaseLabels = {
   choose: '輪到你出題',
   perform: '戰鬥演出',
   handoff: '換電腦出題',
   answer: '輪到你作答',
-  resolved: '作答結果',
+  loading: '電腦出題中',
+  stopped: '對戰暫停',
 };
 
 let battleArt;
@@ -30,11 +32,11 @@ export function prepareBattleArt() {
 }
 
 function createHealthDisplay(bar, value) {
-  const segments = Array.from({ length: 5 }, () => makeText('span', 'health-segment', ''));
+  const segments = Array.from({ length: rules.RULES.MAX_HP }, () => makeText('span', 'health-segment', ''));
   bar.replaceChildren(...segments);
   return (health) => {
-    value.textContent = `${health} / 5`;
-    value.setAttribute('aria-label', `血量 ${health} / 5`);
+    value.textContent = `${health} / ${segments.length}`;
+    value.setAttribute('aria-label', `血量 ${health} / ${segments.length}`);
     bar.parentElement.dataset.low = String(health <= 2);
     segments.forEach((segment, index) => {
       segment.dataset.full = String(index < health);
@@ -42,14 +44,17 @@ function createHealthDisplay(bar, value) {
   };
 }
 
-/** 僅供畫面驗收。使用既有假資料及固定展示狀態，正式對戰規則接在此入口。 */
-export function openBattlePreview(view, { profile, robot, questions, canReplay, onBack }) {
-  if (!MOCK_MODE) throw new Error('對戰展示只在假資料模式開放');
-  const [mockPlayer, computer] = mockBattleState.players;
+export function openBattle(view, { profile, robot, questions, onReplay, onBack, onLearn }) {
+  const { COMPUTER: computer, PHASE } = rules;
   const player = profile.uid;
+  if (!rules.canStartBattle(questions.length)) throw new Error('題庫題數不足');
+  let state = rules.createBattle(player);
   const template = document.getElementById('battle-template');
   view.replaceChildren(template.content.cloneNode(true));
   view.hidden = false;
+  const previewTools = view.querySelector('.preview-tools');
+  previewTools.hidden = !MOCK_MODE;
+  view.querySelector('.preview-tag').textContent = MOCK_MODE ? '假資料對戰' : '對電腦挑戰';
   document.body.classList.add('in-arena');
 
   const el = (name) => view.querySelector(`[data-${name}]`);
@@ -61,29 +66,27 @@ export function openBattlePreview(view, { profile, robot, questions, canReplay, 
   const skills = view.querySelector('.battle-skills');
   const questionPanel = view.querySelector('.battle-center');
   const form = view.querySelector('.answer-form');
+  form.elements.answer.maxLength = 30;
   const skillDialog = view.querySelector('.battle-skill-detail');
   const result = createBattleResult(document.getElementById('battle-result-view'), {
-    canReplay,
-    onReplay: restart,
+    onReplay,
     onBack,
+    onLearn,
   });
   const playerHealth = createHealthDisplay(el('player-hp'), el('player-value'));
   const computerHealth = createHealthDisplay(el('computer-hp'), el('computer-value'));
   const playerName = formatRobotNickname(robot.robotName);
   const reducedMotion = matchMedia('(prefers-reduced-motion: reduce)');
-  let session = 0;
   let disposed = false;
   let clockTimer;
-  let state;
   let visibleHp;
-  let resultReady = false;
   let selectedQuestion;
-  let previewResult;
+  let pending = false;
   const records = [];
 
   el('player-name').textContent = playerName;
-  setRobotArt(el('player-art'), robot);
-  setRobotArt(el('computer-art'), 'red');
+  setBattleRobotArt(el('player-art'), robot, 'right');
+  setBattleRobotArt(el('computer-art'), 'red', 'left');
   const skillCards = questions.map((question) => {
     const card = document.createElement('article');
     card.className = 'battle-skill';
@@ -112,11 +115,6 @@ export function openBattlePreview(view, { profile, robot, questions, canReplay, 
   });
   el('skills').replaceChildren(...skillCards.map(({ card }) => card));
 
-  // 樣本快照只用來展示介面，答題後不計算正式回合、勝負或血量。
-  const sample = { ...mockBattleState, players: [player, computer] };
-  const initialHp = { [player]: mockBattleState.hp[mockPlayer], [computer]: 4 };
-  const attackedHp = { [player]: mockBattleState.hp[mockPlayer], [computer]: mockBattleState.hp[computer] };
-
   function showHealth() {
     playerHealth(visibleHp[player]);
     computerHealth(visibleHp[computer]);
@@ -124,18 +122,23 @@ export function openBattlePreview(view, { profile, robot, questions, canReplay, 
 
   function updateClock() {
     const clock = el('clock');
-    const seconds = state.deadline === null ? null : Math.max(0, Math.ceil((state.deadline - Date.now()) / 1000));
-    const value = state.deadline === null ? '—'
+    const phase = view.dataset.phase;
+    const showClock = phase === 'choose' || phase === 'answer';
+    const seconds = !showClock || state.deadline === null ? null : rules.secondsLeft(state);
+    const value = seconds === null ? '—'
       : `${seconds} 秒`;
     if (clock.textContent !== value) clock.textContent = value;
     if (seconds !== null) audio.countdown(state.deadline, seconds);
+    if (pending || seconds !== 0 || !rules.isTimeUp(state)) return;
+    if (phase === 'answer') resolveTurn(false, { status: 'timeout' });
+    if (phase === 'choose') stopBattle('選題時間到了。請返回基地，再開始一場挑戰。');
   }
 
-  function render(message, phase) {
+  function render(message, phase, presentation = state) {
     showHealth();
-    view.dataset.attacker = state.attacker === player ? 'player' : 'computer';
+    view.dataset.attacker = presentation.attacker === player ? 'player' : 'computer';
     view.dataset.phase = phase;
-    el('round').textContent = `第 ${state.round} 回合`;
+    el('round').textContent = `第 ${presentation.round} 回合`;
     const phaseLabel = el('phase-label');
     if (phaseLabel.textContent !== phaseLabels[phase]) {
       if (phase === 'choose' || phase === 'handoff' || phase === 'answer') audio.play('turn', 'battle');
@@ -150,9 +153,8 @@ export function openBattlePreview(view, { profile, robot, questions, canReplay, 
     audio.setAnswering(phase === 'answer');
     questionPanel.hidden = phase !== 'answer';
     form.hidden = questionPanel.hidden;
-    skills.hidden = phase !== 'choose' && phase !== 'handoff';
+    skills.hidden = phase !== 'choose' && phase !== 'handoff' && phase !== 'perform';
     el('next-turn').hidden = phase !== 'handoff';
-    el('finish').hidden = phase !== 'resolved' || !resultReady;
     updateClock();
     for (const { card, question, status, use } of skillCards) {
       const used = state.usedQuestionIds.includes(question.questionId);
@@ -165,19 +167,7 @@ export function openBattlePreview(view, { profile, robot, questions, canReplay, 
     }
   }
 
-  function restart() {
-    session += 1;
-    clearInterval(clockTimer);
-    effects.clear();
-    result.close();
-    if (skillDialog.open) skillDialog.close();
-    selectedQuestion = undefined;
-    previewResult = undefined;
-    resultReady = false;
-    records.length = 0;
-    view.querySelector('.preview-tools').open = false;
-    form.reset();
-    state = { ...sample, phase: 'choosing', attacker: player, hp: initialHp, currentQuestion: null, deadline: null };
+  function start() {
     visibleHp = state.hp;
     view.hidden = false;
     document.body.classList.add('in-arena');
@@ -190,96 +180,139 @@ export function openBattlePreview(view, { profile, robot, questions, canReplay, 
   }
 
   function displayPlayerAttack(question) {
-    if (state.phase !== 'choosing' || state.usedQuestionIds.includes(question.questionId)) return;
+    if (state.phase !== PHASE.CHOOSING || view.dataset.phase !== 'choose' ||
+      pending || state.usedQuestionIds.includes(question.questionId)) return;
+    if (rules.isTimeUp(state)) {
+      updateClock();
+      return;
+    }
     audio.play('skill');
     selectedQuestion = question.questionId;
-    state = { ...state, phase: 'answering', currentQuestion: question,
-      usedQuestionIds: [...state.usedQuestionIds, question.questionId], hp: attackedHp };
-    // 假資料結果先成立，命中特效只同步顯示已知的血量快照。
-    render('你的機器人向電腦出題。', 'perform');
-    effects.attack('lightning', {
-      from: 'player',
-      to: 'computer',
-      landed: true,
-      onImpact: () => {
-        visibleHp = state.hp;
-        showHealth();
-        el('action').textContent = '雷電命中！電腦答錯，少了一格血量。';
-      },
-      onComplete: () => {
-        render('電腦答錯，受到攻擊！接著換電腦出題。', 'handoff');
-        effects.announce('換電腦出題');
-        el('next-turn').focus({ preventScroll: true });
-      },
-    });
+    state = rules.chooseQuestion(state, question);
+    resolveTurn(rules.computerAnswers(state.currentQuestion.difficulty));
   }
 
-  el('next-turn').addEventListener('click', async (event) => {
-    const currentSession = session;
-    const button = event.currentTarget;
-    if (button.disabled || view.dataset.phase !== 'handoff') return;
-    effects.announce('對手出題中');
-    try {
-      const question = await withBusyButton(button, '正在出題…', () => api.computerAttack(state.usedQuestionIds));
-      if (disposed || session !== currentSession) return;
-      // 90 秒是既有假資料的展示時間。歸零只更新顯示，等待正式裁決介面。
-      state = { ...state, attacker: computer, currentQuestion: question, deadline: Date.now() + 90_000 };
-      render('電腦向你出題。讀完題目後，輸入你的答案。', 'answer');
-      effects.attack('lightning', {
-        from: 'computer',
-        to: 'player',
-        onComplete: () => effects.announce('準備作答！'),
-      });
-      form.elements.answer.focus();
-    } catch {
-      if (!disposed && session === currentSession) el('action').textContent = '目前無法取得展示題目，請再試一次。';
-    }
+  el('next-turn').addEventListener('click', () => {
+    if (view.dataset.phase === 'handoff') void loadComputerQuestion();
   });
 
-  form.addEventListener('submit', async (event) => {
+  form.addEventListener('submit', (event) => {
     event.preventDefault();
     const answer = form.elements.answer.value.trim();
     const button = form.querySelector('button');
-    if (!answer || button.disabled || form.hidden || !state.currentQuestion) return;
-    const question = state.currentQuestion;
-    const currentSession = session;
-    try {
-      const { correct } = await withBusyButton(button, '確認答案中…', () => api.checkAnswer(question.questionId, answer));
-      if (disposed || session !== currentSession) return;
-      records.push({ question, answer, status: correct ? 'correct' : 'incorrect' });
-      state = { ...state, deadline: null };
-      previewResult = correct ? 'victory' : 'defeat';
-      const onComplete = () => {
-        resultReady = true;
-        el('finish').hidden = false;
-        el('finish').focus({ preventScroll: true });
-      };
-      if (correct) {
-        render('答對了！護盾擋下了電腦的攻擊。', 'resolved');
-        effects.defend('player', { onComplete });
-      } else {
-        state = { ...state, hp: { [player]: 4, [computer]: attackedHp[computer] } };
-        render('這題答錯了。找找是哪一步需要再想一想。', 'resolved');
-        effects.attack('impact', {
-          from: 'computer',
-          to: 'player',
-          landed: true,
-          onImpact: () => {
-            visibleHp = state.hp;
-            showHealth();
-          },
-          onComplete,
-        });
-        audio.play('wrong', 'battle');
-      }
-    } catch {
-      if (!disposed && session === currentSession) el('action').textContent = '答案暫時無法確認，請再試一次。';
-    }
+    if (answer && !button.disabled && !form.hidden) void submitAnswer(answer, button);
   });
 
+  function stopBattle(message) {
+    clearInterval(clockTimer);
+    render(message, 'stopped');
+  }
+
+  async function loadComputerQuestion() {
+    if (disposed || pending || state.attacker !== computer || state.phase !== PHASE.CHOOSING) return;
+    const current = state;
+    pending = true;
+    render('正在取得電腦的題目…', 'loading');
+    try {
+      const question = await api.computerAttack(current.usedQuestionIds);
+      if (disposed || view.hidden || state !== current) return;
+      // 共用 API 在本機遇到 404 會回傳展示題目，正式流程不得使用該備援。
+      if (!MOCK_MODE && mockComputerQuestions.some(({ questionId }) => questionId === question?.questionId)) {
+        throw new Error('本機對戰 API 未提供正式題目');
+      }
+      if (current.usedQuestionIds.includes(question?.questionId)) {
+        stopBattle('電腦沒有未使用的題目。請返回基地。');
+        return;
+      }
+      if (typeof question?.questionId !== 'string' || typeof question.text !== 'string' || !question.text.trim()) {
+        throw new Error('題目資料不完整');
+      }
+      state = rules.chooseQuestion(current, question);
+      form.reset();
+      render('電腦向你出題。讀完題目後，輸入你的答案。', 'answer');
+      effects.announce('準備作答！');
+      form.elements.answer.focus();
+    } catch {
+      if (disposed || view.hidden || state !== current) return;
+      render('暫時無法取得電腦題目，請再試一次。', 'handoff');
+      el('next-turn').focus({ preventScroll: true });
+    } finally {
+      if (!disposed) pending = false;
+    }
+  }
+
+  async function submitAnswer(answer, button) {
+    if (pending || state.phase !== PHASE.ANSWERING || state.attacker !== computer) return;
+    if (rules.isTimeUp(state)) {
+      updateClock();
+      return;
+    }
+    const current = state;
+    pending = true;
+    form.elements.answer.readOnly = true;
+    try {
+      const response = await withBusyButton(button, '確認答案中…',
+        () => api.checkAnswer(current.currentQuestion.questionId, answer));
+      if (disposed || view.hidden || state !== current) return;
+      if (typeof response?.correct !== 'boolean') throw new Error('缺少答案判定');
+      resolveTurn(response.correct, { answer, status: response.correct ? 'correct' : 'incorrect' });
+    } catch {
+      if (!disposed && !view.hidden && state === current) el('action').textContent = '暫時無法確認答案，請再試一次。';
+    } finally {
+      if (!disposed) {
+        pending = false;
+        form.elements.answer.readOnly = false;
+        if (!view.hidden && state === current) updateClock();
+      }
+    }
+  }
+
+  function resolveTurn(correct, record) {
+    const attackingPlayer = state.attacker === player;
+    const from = attackingPlayer ? 'player' : 'computer';
+    const to = attackingPlayer ? 'computer' : 'player';
+    if (record) records.push({ ...record, question: state.currentQuestion });
+    const previous = state;
+    const next = rules.applyResult(previous, correct);
+    state = next;
+    render(record?.status === 'timeout' ? '時間到了，沒有送出答案。'
+      : correct ? (attackingPlayer ? '電腦答對了，護盾擋住了攻擊。' : '答對了！護盾擋住了攻擊。')
+        : attackingPlayer ? '電腦答錯了，攻擊命中！' : '這題答錯了，下次再試試。', 'perform', previous);
+    const onComplete = () => {
+      if (disposed || state !== next) return;
+      visibleHp = next.hp;
+      if (next.phase === PHASE.FINISHED) {
+        const outcome = next.winner === player ? 'victory' : next.winner === rules.DRAW ? 'draw' : 'defeat';
+        showResult(outcome);
+      } else if (next.attacker === computer) {
+        void loadComputerQuestion();
+      } else if (!rules.unusedQuestions(next, questions).length) {
+        stopBattle('這場可用的技能已用完。請返回基地。');
+      } else {
+        selectedQuestion = undefined;
+        render('輪到你了，選一張還沒使用的技能卡。', 'choose');
+        effects.announce('輪到你出題！');
+        skillCards.find(({ use }) => !use.disabled)?.use.focus({ preventScroll: true });
+      }
+    };
+    if (correct) {
+      effects.defend(to, { onComplete, label: attackingPlayer ? '電腦答對了！' : '答對了！' });
+    } else {
+      if (record?.status === 'incorrect') audio.play('wrong', 'battle');
+      effects.attack(attackingPlayer ? 'lightning' : 'impact', {
+        from, to, landed: true,
+        onImpact: () => {
+          if (disposed || state !== next) return;
+          visibleHp = next.hp;
+          showHealth();
+        },
+        onComplete,
+      });
+    }
+  }
+
   function showResult(outcome, { example = false, history = [] } = {}) {
-    if (view.hidden || (!example && !resultReady)) return;
-    session += 1;
+    if (view.hidden || (example ? !MOCK_MODE : state.phase !== PHASE.FINISHED)) return;
     clearInterval(clockTimer);
     effects.clear();
     view.hidden = true;
@@ -288,6 +321,8 @@ export function openBattlePreview(view, { profile, robot, questions, canReplay, 
       outcome,
       robot,
       example,
+      mockMode: MOCK_MODE,
+      health: example ? null : { player: state.hp[player], computer: state.hp[computer], max: rules.RULES.MAX_HP },
       records: example ? history : records,
       round: example ? undefined : state.round,
       motion: effects.getMode(),
@@ -302,12 +337,10 @@ export function openBattlePreview(view, { profile, robot, questions, canReplay, 
     history: [{ question: mockComputerQuestions[0], status: 'timeout' }],
   }));
   for (const button of view.querySelectorAll('[data-back]')) button.addEventListener('click', onBack);
-  el('finish').addEventListener('click', () => showResult(previewResult));
 
-  restart();
+  start();
   return () => {
     disposed = true;
-    session += 1;
     clearInterval(clockTimer);
     effects.dispose();
     result.dispose();

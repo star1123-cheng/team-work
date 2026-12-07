@@ -7,13 +7,17 @@ import { formatRobotNickname } from './nickname-catalog.js';
 import { createCollection } from './collection.js';
 import { createWorkshop } from './workshop.js';
 
-const ARENA_REQUIRED = 3;
+import { RULES, canStartBattle } from '../battle-rules.js';
+
+const ARENA_REQUIRED = RULES.MIN_QUESTIONS;
 const byId = (id) => document.getElementById(id);
 const loginView = byId('login-view');
 const baseView = byId('base-view');
 const battleView = byId('battle-view');
 const workshopView = byId('workshop-view');
 const collectionView = byId('collection-view');
+const learningView = byId('learning-view');
+const learningStatus = learningView.querySelector('[data-learning-status]');
 const playerBar = byId('player-bar');
 const appStatus = byId('app-status');
 const form = byId('login-form');
@@ -36,6 +40,7 @@ let closeBattle = null;
 let knownUnlocked = false;
 let activeScene = null;
 let sceneOpener = null;
+let learning;
 
 const workshop = createWorkshop(workshopView, (selection) => {
   robotPreview = selection;
@@ -126,7 +131,7 @@ function renderProgress() {
     core.classList.toggle('is-charged', index < (count ?? 0));
   }
 
-  byId('learned-count').textContent = count === undefined ? unknownLabel : `已學會 ${count} 題`;
+  byId('learned-count').textContent = count === undefined ? unknownLabel : `題庫已載入 ${count} 題`;
   byId('progress-count').textContent = count === undefined
     ? `— / ${ARENA_REQUIRED}`
     : `${Math.min(count, ARENA_REQUIRED)} / ${ARENA_REQUIRED}`;
@@ -140,7 +145,7 @@ function renderProgress() {
   arena.dataset.locked = String(!unlocked);
   byId('arena-lock').hidden = unlocked;
   byId('arena-arrow').hidden = !unlocked;
-  byId('arena-caption').textContent = unlocked ? (MOCK_MODE ? '進入對戰展示' : '正式對戰待串接') : (
+  byId('arena-caption').textContent = unlocked ? (MOCK_MODE ? '進入假資料對戰' : '挑戰電腦機器人') : (
     remaining === undefined ? unknownLabel : `還差 ${remaining} 題解鎖`
   );
   byId('progress-message').textContent = unlocked ? '競技場已解鎖！' : (
@@ -158,6 +163,7 @@ async function loadQuestions() {
   try {
     const result = await api.listMyQuestions();
     if (request !== questionRequest) return;
+    if (!Array.isArray(result)) throw new Error('題庫格式不正確');
     questions = result;
     questionStatus = 'ready';
   } catch {
@@ -166,6 +172,7 @@ async function loadQuestions() {
   }
   renderProgress();
   if (activeScene === collectionView) collection.render(questions, questionStatus);
+  return questions;
 }
 
 function openDialog(view, title, content) {
@@ -188,6 +195,10 @@ function openScene(view, opener) {
 function closeScene({ returnToBase = false } = {}) {
   if (!activeScene) return;
   if (activeScene === workshopView) workshop.close();
+  else if (activeScene === learningView) {
+    learning?.close();
+    learningStatus.replaceChildren();
+  }
   else collection.close();
   clearRobotGreetings(activeScene);
   activeScene.hidden = true;
@@ -215,10 +226,8 @@ async function openArena() {
     return;
   }
   const remaining = ARENA_REQUIRED - questions.length;
-  if (remaining > 0 || !MOCK_MODE) {
-    const message = remaining > 0
-      ? `再學會 ${remaining} 題就能解鎖！可以先從「開始學習」出發。`
-      : '競技場已解鎖！正式對戰功能待串接。';
+  if (!canStartBattle(questions.length)) {
+    const message = `再學會 ${remaining} 題就能解鎖！可以先從「開始學習」出發。`;
     openDialog('arena', '競技場', createNotice(message));
     return;
   }
@@ -226,32 +235,51 @@ async function openArena() {
   const request = ++arenaRequest;
   try {
     await withBusyButton(arena, '競技場載入中…', async () => {
-      const { openBattlePreview, prepareBattleArt } = await import('../battle.js');
+      const { openBattle, prepareBattleArt } = await import('../battle.js');
       await prepareBattleArt();
       if (request !== arenaRequest || user !== profile || baseView.hidden) return;
-      closeBattle = openBattlePreview(battleView, {
-        profile,
-        robot: robotPreview || profile,
-        questions,
-        canReplay: () => user === profile && questions?.length >= ARENA_REQUIRED,
-        onBack: () => {
-          closeBattle?.();
-          closeBattle = null;
-          baseView.hidden = false;
-          audio.setScene('base');
-          audio.play('back');
-          arena.focus();
-        },
-      });
+      mountBattle(openBattle, profile, questions);
       clearRobotGreetings(baseView);
       baseView.hidden = true;
-      battleView.querySelector('h1').focus();
     });
   } catch {
     if (request === arenaRequest && !baseView.hidden) {
       openDialog('arena', '競技場', createNotice('競技場暫時無法載入，請再試一次。', { error: true }));
     }
   }
+}
+
+function mountBattle(openBattle, profile, items) {
+  const returnToBase = () => {
+    arenaRequest += 1;
+    closeBattle?.();
+    closeBattle = null;
+    baseView.hidden = false;
+    audio.setScene('base');
+    audio.play('back');
+    arena.focus();
+  };
+  closeBattle = openBattle(battleView, {
+    profile,
+    robot: robotPreview || profile,
+    questions: items,
+    onBack: returnToBase,
+    onLearn() {
+      returnToBase();
+      void openLearning();
+    },
+    async onReplay() {
+      const request = ++arenaRequest;
+      const refreshed = await loadQuestions();
+      if (request !== arenaRequest || user !== profile) return;
+      if (!Array.isArray(refreshed)) return '目前無法更新題庫。請再試一次，或返回基地。';
+      if (!canStartBattle(refreshed.length)) {
+        return `還需要 ${ARENA_REQUIRED - refreshed.length} 題才能開戰。可以先繼續學習！`;
+      }
+      closeBattle?.();
+      mountBattle(openBattle, profile, refreshed);
+    },
+  });
 }
 
 function renderRobot() {
@@ -314,12 +342,41 @@ byId('logout').addEventListener('click', async (event) => {
   }
 });
 
-byId('learn').addEventListener('click', () => {
-  openDialog('learn', '開始學習', createNotice('題目掃描功能開發中。'));
-});
+async function openLearning() {
+  if (baseView.hidden || !user) return;
+  openScene(learningView, byId('learn'));
+  const request = arenaRequest;
+  const loading = createNotice('學習任務載入中…');
+  loading.classList.add('notice-loading');
+  learningStatus.replaceChildren(loading);
+  try {
+    const { createLearningFlow } = await import('./learning-flow.js');
+    if (activeScene !== learningView || request !== arenaRequest) return;
+    learning ??= createLearningFlow(learningView, {
+      onBack: () => closeScene({ returnToBase: true }),
+      onCollection() {
+        closeScene();
+        const opener = byId('questions');
+        openScene(collectionView, opener);
+        collection.render(questions, questionStatus);
+      },
+      async refreshQuestions() {
+        const profile = user;
+        const items = await loadQuestions();
+        return user === profile ? items : null;
+      },
+      mockMode: MOCK_MODE,
+    });
+    await learning.open(robotPreview || user, user.uid);
+  } catch {
+    if (activeScene !== learningView || request !== arenaRequest) return;
+    learningStatus.replaceChildren(createNotice('學習任務暫時無法載入。請返回基地後再試一次。', { error: true }));
+  }
+}
+byId('learn').addEventListener('click', openLearning);
 byId('questions').addEventListener('click', openQuestions);
 function warmArena() {
-  if (!MOCK_MODE || !user || baseView.hidden || (questions?.length ?? 0) < ARENA_REQUIRED) return;
+  if (!user || baseView.hidden || !canStartBattle(questions?.length)) return;
   void import('../battle.js').then(({ prepareBattleArt }) => prepareBattleArt()).catch(() => {});
 }
 

@@ -147,7 +147,9 @@
   animation: robot-breath var(--motion-idle) ease-in-out infinite;
   transform-origin: center 92%;
 }
-.fighter-computer .fighter-art { scale: -1 1; animation-delay: -1.7s; }
+/* 翻轉只作用在立繪的 scale，待機 transform 與外層 rig 的攻擊位移各自獨立。 */
+.fighter-art[data-mirrored="true"] { scale: -1 1; }
+.fighter-computer .fighter-art { animation-delay: -1.7s; }
 .battle-effects { position: absolute; inset: 0; z-index: 2; overflow: hidden; pointer-events: none; }
 .arena-effect { position: absolute; width: min(41%, 22rem); height: auto; translate: -50% -50%; pointer-events: none; }
 .effect-lightning { scale: var(--direction, 1) 1; z-index: 2; }
@@ -289,8 +291,7 @@
 .preview-tools { margin-top: var(--space-3); color: var(--muted); }
 .preview-tools summary { cursor: pointer; min-height: var(--touch); display: list-item; align-content: center; }
 .preview-tools .dialog-actions { justify-content: start; }
-.battle-view[data-phase="perform"] .preview-tools,
-.battle-view[data-phase="resolved"]:has(.battle-grid[data-playing]) .preview-tools { display: none; }
+.battle-view[data-phase="perform"] .preview-tools { display: none; }
 @media (hover: hover) {
   .battle-skill:not([data-used="true"]):hover { transform: translateY(-3px); }
 }

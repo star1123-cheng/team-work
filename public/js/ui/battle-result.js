@@ -12,8 +12,8 @@ const outcomes = {
   },
   defeat: {
     word: 'RECHARGE',
-    title: '重新充能',
-    copy: '每一次挑戰，都讓我們更強大！',
+    title: '能量補充中',
+    copy: '休息一下，看看哪一題值得再練習。',
     art: 'result-defeat.webp',
   },
   draw: {
@@ -49,7 +49,7 @@ function renderRecord({ question, status, answer }) {
 }
 
 /** 只呈現已結算的玩家作答，不從題庫或對戰介面另取答案。 */
-export function createBattleResult(view, { canReplay, onReplay, onBack }) {
+export function createBattleResult(view, { onReplay, onBack, onLearn }) {
   const find = (selector) => view.querySelector(selector);
   const events = new AbortController();
   const details = find('.result-records');
@@ -59,21 +59,28 @@ export function createBattleResult(view, { canReplay, onReplay, onBack }) {
   const review = find('[data-result-review]');
   const list = find('[data-result-records]');
 
-  function checkReplay() {
-    const allowed = canReplay();
-    replay.disabled = !allowed;
-    lock.hidden = allowed;
-    lock.textContent = allowed ? '' : '題庫至少需要 3 題。請返回基地確認解鎖進度。';
-    return allowed;
+  function showReplayNotice(message) {
+    lock.hidden = !message;
+    lock.textContent = message;
   }
 
-  replay.addEventListener('click', () => {
-    if (view.hidden || !checkReplay()) return;
+  replay.addEventListener('click', async () => {
+    if (view.hidden || replay.disabled) return;
     replay.disabled = true;
-    onReplay();
+    showReplayNotice('正在更新題庫…');
+    let message;
+    try {
+      message = await onReplay();
+    } catch {
+      message = '目前無法開始下一場。請再試一次，或返回基地。';
+    }
+    if (events.signal.aborted || view.hidden) return;
+    showReplayNotice(message ?? '');
+    replay.disabled = false;
   }, { signal: events.signal });
 
   back.addEventListener('click', onBack, { signal: events.signal });
+  find('[data-result-learn]').addEventListener('click', onLearn, { signal: events.signal });
   review.addEventListener('click', () => {
     details.open = true;
     const item = list.querySelector('[data-status="incorrect"]') || list.querySelector('[data-status="timeout"]');
@@ -91,11 +98,12 @@ export function createBattleResult(view, { canReplay, onReplay, onBack }) {
   }
 
   return {
-    open({ outcome, robot, records, round, motion, example }) {
+    open({ outcome, robot, records, round, motion, example, mockMode, health }) {
       const theme = outcomes[outcome];
       view.dataset.outcome = outcome;
       view.dataset.motion = motion;
-      find('[data-result-mode]').textContent = example ? '假資料展示・情境範例' : '假資料展示';
+      find('[data-result-mode]').textContent = example ? '假資料展示・情境範例'
+        : mockMode ? '假資料對戰' : '對電腦挑戰';
       find('[data-result-word]').textContent = theme.word;
       find('#result-title').textContent = theme.title;
       find('[data-result-copy]').textContent = theme.copy;
@@ -110,15 +118,21 @@ export function createBattleResult(view, { canReplay, onReplay, onBack }) {
       find('[data-result-name]').textContent = formatRobotNickname(robot.robotName);
 
       const correct = records.filter((entry) => entry.status === 'correct').length;
-      const answered = records.filter((entry) => entry.status === 'correct' || entry.status === 'incorrect').length;
-      const incorrect = records.some((entry) => entry.status === 'incorrect');
-      const timedOut = records.some((entry) => entry.status === 'timeout');
+      const incorrect = records.filter((entry) => entry.status === 'incorrect').length;
+      const timedOut = records.filter((entry) => entry.status === 'timeout').length;
+      const answered = correct + incorrect;
       const stat = (key) => find(`[data-result-stat="${key}"]`);
-      stat('correct').textContent = answered ? `${correct} 題` : '尚無紀錄';
-      stat('answered').textContent = answered ? `${answered} 題` : '尚無紀錄';
+      stat('correct').textContent = `${correct} 題`;
+      stat('incorrect').textContent = `${incorrect} 題`;
+      stat('timeout').textContent = `${timedOut} 次`;
+      stat('answered').textContent = `${answered} 題`;
       stat('accuracy').textContent = answered ? `${Math.round(correct / answered * 100)}%` : '尚無紀錄';
       stat('round').textContent = Number.isInteger(round) ? `第 ${round} 回合` : '尚無紀錄';
-      find('[data-result-round-label]').textContent = Number.isInteger(round) ? '展示回合' : '對戰回合';
+      for (const card of view.querySelectorAll('[data-result-health]')) card.hidden = !health;
+      if (health) {
+        stat('player-health').textContent = `${health.player} / ${health.max}`;
+        stat('computer-health').textContent = `${health.computer} / ${health.max}`;
+      }
       details.open = false;
       review.hidden = !incorrect && !timedOut;
       review.textContent = incorrect ? '查看錯題' : '查看超時紀錄';
@@ -127,7 +141,8 @@ export function createBattleResult(view, { canReplay, onReplay, onBack }) {
         : !incorrect && !timedOut && answered > 0 ? '這場沒有答錯的題目。'
           : '可以回顧題目與作答狀態。';
       list.replaceChildren(...records.map(renderRecord));
-      checkReplay();
+      showReplayNotice('');
+      replay.disabled = false;
       view.hidden = false;
       document.body.classList.add('in-result');
       audio.setScene('result', outcome);
