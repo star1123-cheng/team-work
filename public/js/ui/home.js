@@ -31,6 +31,7 @@ const energyCores = byId('arena-cores');
 const dialog = byId('game-dialog');
 
 let user = null;
+let loginSession = null;
 let questions = null;
 let questionStatus = 'loading';
 let questionRequest = 0;
@@ -42,10 +43,16 @@ let activeScene = null;
 let sceneOpener = null;
 let learning;
 
-const workshop = createWorkshop(workshopView, (selection) => {
-  robotPreview = selection;
-  renderRobot();
-}, () => closeScene({ returnToBase: true }));
+const workshop = createWorkshop(workshopView, {
+  // 目前只確認本次登入可套用的裝備，正式存檔由後續 API 介面提供。
+  async saveSelection() {},
+  getSession: () => loginSession,
+  onEquip(selection) {
+    robotPreview = selection;
+    renderRobot();
+  },
+  onReturn: () => closeScene({ returnToBase: true }),
+});
 const collection = createCollection(collectionView, loadQuestions);
 
 function errorMessage(error, fallback) {
@@ -77,6 +84,7 @@ function setPasswordVisibility(visible) {
 }
 
 function showLogin({ focus = false } = {}) {
+  loginSession = null;
   arenaRequest += 1;
   closeScene();
   closeBattle?.();
@@ -100,6 +108,7 @@ function showLogin({ focus = false } = {}) {
 function showBase(profile, { focus = false } = {}) {
   clearRobotGreetings(loginView);
   user = profile;
+  loginSession = Symbol();
   appStatus.hidden = true;
   loginView.hidden = true;
   baseView.hidden = false;
@@ -289,6 +298,7 @@ function renderRobot() {
 }
 
 function openRobotSettings(event) {
+  if (!loginSession || baseView.hidden) return;
   workshop.open(robotPreview || user);
   openScene(workshopView, event.currentTarget);
 }
@@ -334,10 +344,14 @@ form.addEventListener('submit', async (event) => {
 });
 
 byId('logout').addEventListener('click', async (event) => {
+  if (event.currentTarget.disabled) return;
+  loginSession = null;
+  if (activeScene === workshopView) closeScene({ returnToBase: true });
   try {
     await withBusyButton(event.currentTarget, '登出中…', api.logout);
     showLogin({ focus: true });
   } catch (error) {
+    if (user) loginSession = Symbol();
     openDialog('logout', '登出失敗', createNotice(errorMessage(error, '請稍後再試一次。'), { error: true }));
   }
 });
