@@ -184,12 +184,27 @@
         </div>
       </div>
       <footer class="workshop-footer">
-        <div><p class="workshop-hint">裝備套用於本次遊戲。</p><p class="workshop-status" role="status" hidden></p></div>
+        <div><p class="workshop-hint">裝備只套用於這次登入，重新整理或登出後會恢復原設定。</p><p class="workshop-status" role="status" hidden></p></div>
         <div class="workshop-actions">
           <button class="button button-secondary" type="button" data-scene-back data-audio-cue="none">取消並返回</button>
           <button class="button button-primary" type="button" data-equip data-audio-cue="none">確認裝備</button>
         </div>
       </footer>
+    </section>
+    <section id="learning-view" class="view game-scene learning-view" aria-labelledby="learning-heading" hidden>
+      <header class="scene-header">
+        <button class="button button-secondary scene-back" type="button" data-scene-back data-audio-cue="none"><span aria-hidden="true">‹</span> 返回基地</button>
+        <h1 id="learning-heading" tabindex="-1">學習任務</h1>
+      </header>
+      <ol class="learning-steps" aria-label="學習進度">
+        <li aria-current="step"><span>1</span> 掃描題目</li>
+        <li><span>2</span> AI 引導</li>
+        <li><span>3</span> 教會笨笨</li>
+      </ol>
+      <div class="scene-panel learning-console">
+        <div data-learning-status role="status" aria-live="polite"></div>
+        <div data-learning-module></div>
+      </div>
     </section>
     <section id="collection-view" class="view game-scene collection-view" aria-labelledby="collection-heading" hidden>
       <header class="scene-header">
@@ -252,13 +267,19 @@
           <h2 id="result-stats-title">學習成果</h2>
           <dl class="result-stats">
             <div><dt>本場答對</dt><dd data-result-stat="correct"></dd></div>
+            <div><dt>本場答錯</dt><dd data-result-stat="incorrect"></dd></div>
+            <div><dt>作答超時</dt><dd data-result-stat="timeout"></dd></div>
             <div><dt>本場作答</dt><dd data-result-stat="answered"></dd></div>
             <div><dt>答題正確率</dt><dd data-result-stat="accuracy"></dd></div>
-            <div><dt data-result-round-label>對戰回合</dt><dd data-result-stat="round"></dd></div>
+            <div><dt>對戰回合</dt><dd data-result-stat="round"></dd></div>
+            <div data-result-health hidden><dt>我方剩餘血量</dt><dd data-result-stat="player-health"></dd></div>
+            <div data-result-health hidden><dt>電腦剩餘血量</dt><dd data-result-stat="computer-health"></dd></div>
           </dl>
+          <p class="result-record-note">正確率只計算已判定的作答，超時另外計算。</p>
           <p class="result-notice" data-result-lock role="status" hidden></p>
           <div class="result-actions">
             <button class="button button-primary" type="button" data-result-replay>再次挑戰</button>
+            <button class="button button-secondary" type="button" data-result-learn>繼續學習</button>
             <button class="button button-secondary" type="button" data-result-review hidden>查看錯題</button>
           </div>
           <details class="result-records">
@@ -342,8 +363,7 @@
       <div class="battle-orders">
         <p class="battle-action" data-action role="status"></p>
         <div class="battle-order-buttons">
-          <button class="button button-secondary" type="button" data-next-turn hidden>展示電腦出題</button>
-          <button class="button button-secondary" type="button" data-finish hidden>查看結算展示</button>
+          <button class="button button-secondary" type="button" data-next-turn hidden>重試取得題目</button>
         </div>
       </div>
       <section class="game-card battle-center" aria-labelledby="battle-question-label" hidden>

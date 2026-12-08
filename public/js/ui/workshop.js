@@ -5,7 +5,7 @@ import { getEffectMode } from './effect-preferences.js';
 import { ROBOT_CATALOG, resolveRobotArt } from './robot-catalog.js';
 import { clearRobotGreetings } from './robot-stage.js';
 
-export function createWorkshop(view, onEquip, onReturn) {
+export function createWorkshop(view, { saveSelection, onEquip, onReturn, getSession }) {
   const characters = view.querySelector('.character-options');
   const colors = view.querySelector('.skin-options');
   const exclusive = view.querySelector('[data-exclusive-skin]');
@@ -29,6 +29,7 @@ export function createWorkshop(view, onEquip, onReturn) {
   let draftArt;
   let classicSkin;
   let equipTimer;
+  let attempt;
 
   const nickname = createNicknameEditor(view, () => {
     status.hidden = true;
@@ -78,8 +79,7 @@ export function createWorkshop(view, onEquip, onReturn) {
   function renderSelection() {
     const character = ROBOT_CATALOG.find(({ id }) => id === draftArt.id);
     const selection = getSelection();
-    const unchanged = selection.robotId === equipped.robotId &&
-      selection.robotSkin === equipped.robotSkin && selection.robotName === equipped.robotName;
+    const unchanged = Object.keys(selection).every((key) => selection[key] === equipped[key]);
     for (const { button, state, id } of cards) {
       const selected = id === character.id;
       const current = id === equipped.robotId;
@@ -101,7 +101,7 @@ export function createWorkshop(view, onEquip, onReturn) {
     skinLabel.textContent = draftArt.label;
     nameLabel.textContent = selection.robotName;
     stageName.textContent = selection.robotName;
-    equip.disabled = unchanged || nickname.isRolling() || equipTimer !== undefined;
+    equip.disabled = unchanged || nickname.isRolling() || Boolean(attempt);
   }
 
   function cancelTransition() {
@@ -122,7 +122,7 @@ export function createWorkshop(view, onEquip, onReturn) {
   }
 
   async function selectArt(selection) {
-    if (equipTimer !== undefined) return;
+    if (!equipped || attempt) return;
     const next = resolveRobotArt(selection);
     if (next.src === draftArt.src) return;
     cancelTransition();
@@ -155,28 +155,60 @@ export function createWorkshop(view, onEquip, onReturn) {
   }
 
   function close() {
+    attempt = undefined;
+    equipped = undefined;
     cancelTransition();
     nickname.close();
     clearTimeout(equipTimer);
     equipTimer = undefined;
     controls.inert = false;
+    delete view.dataset.saving;
     delete view.dataset.equipping;
+    status.hidden = true;
+    status.textContent = '';
+    delete status.dataset.error;
   }
 
-  equip.addEventListener('click', () => {
-    if (equip.disabled) return;
+  equip.addEventListener('click', async () => {
+    const session = getSession();
+    if (!session || !equipped || attempt || equip.disabled) return;
+    const selection = Object.freeze(getSelection());
+    const request = { session };
+    attempt = request;
+    const isCurrent = () => attempt === request && getSession() === request.session;
     cancelTransition();
-    equipped = getSelection();
     controls.inert = true;
+    view.dataset.saving = 'true';
+    delete status.dataset.error;
+    status.textContent = '正在儲存你的機器人……';
+    status.hidden = false;
+    renderSelection();
+    try {
+      await saveSelection(selection);
+    } catch {
+      if (!isCurrent()) return;
+      attempt = undefined;
+      controls.inert = false;
+      delete view.dataset.saving;
+      status.dataset.error = 'true';
+      status.textContent = '這次沒有儲存成功，再試一次吧！';
+      renderSelection();
+      if (document.activeElement === document.body) equip.focus();
+      return;
+    }
+    if (!isCurrent()) return;
+    delete view.dataset.saving;
+    equipped = selection;
+    onEquip(selection);
     view.dataset.equipping = 'true';
     const mode = getEffectMode();
     if (mode === 'full') pulseEnergy(650);
-    equipTimer = setTimeout(onReturn, mode === 'full' ? 950 : 680);
+    equipTimer = setTimeout(() => {
+      if (isCurrent()) onReturn();
+    }, mode === 'full' ? 950 : 680);
     renderSelection();
-    onEquip(equipped);
     audio.play('equip');
-    status.textContent = '裝備成功！即將返回基地';
-    status.hidden = false;
+    status.textContent = '裝備成功！準備返回基地。';
   });
 
   return {

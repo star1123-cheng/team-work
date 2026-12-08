@@ -137,7 +137,7 @@ export function createBattleEffects(stage, { select, note }) {
     const height = Math.min(rect.height, rect.width / ratio);
     const width = height * ratio;
     const { x, y } = getRobotEffectAnchor(art.dataset.robotId);
-    const horizontal = side === 'computer' ? 1 - x : x;
+    const horizontal = art.dataset.mirrored === 'true' ? 1 - x : x;
     return {
       x: rect.left + (rect.width - width) / 2 + width * horizontal - bounds.left,
       y: rect.bottom - height * (1 - y) - bounds.top,
@@ -286,7 +286,7 @@ export function createBattleEffects(stage, { select, note }) {
     run.at(kind === 'lightning' ? timing.lightningEnd : timing.impactEnd, run.finish);
   }
 
-  function defend(side, { onComplete } = {}) {
+  function defend(side, { onComplete, label = '答對了！' } = {}) {
     const run = start('defend', { onComplete });
     audio.play('shield', 'battle');
     const point = anchor(side);
@@ -304,7 +304,7 @@ export function createBattleEffects(stage, { select, note }) {
       ring(run, anchor(side), 'shield-glow');
     });
     run.at(full ? 370 : 160, () => {
-      announce('答對了！');
+      announce(label);
       audio.play('correct', 'battle');
       const target = anchor(side);
       const other = side === 'player' ? 'computer' : 'player';

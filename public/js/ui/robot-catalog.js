@@ -17,6 +17,7 @@ const greetings = {
 const characters = [
   {
     id: DEFAULT_ROBOT_ID,
+    battleFacing: 'right',
     label: '閃電型',
     description: '充滿活力的冒險夥伴，隨時準備迎接挑戰！',
     variants: [
@@ -26,18 +27,19 @@ const characters = [
     ],
   },
   ...[
-    ['dragon', '機械龍型', '擁有火焰般的勇氣，越困難越不退縮。', 'ember', .42, .58],
-    ['rabbit', '月兔型', '看起來可愛，卻藏著驚人的智慧。', 'moon', .48, .64],
-    ['shadow', '暗影型', '冷靜而神秘，擅長觀察與思考。', 'violet', .49, .53],
-    ['angel', '天使型', '溫柔的守護者，陪伴夥伴一起成長。', 'gold', .50, .56],
-    ['titan', '重裝型', '堅定可靠，每一次失敗都讓它更加強大。', 'ember', .50, .56],
-    ['cat', '機械貓型', '好奇心旺盛，喜歡探索未知的知識。', 'mint', .46, .58],
-    ['cosmic', '宇宙型', '來自遙遠星際，夢想探索無限可能。', 'violet', .50, .50],
-  ].map(([id, label, description, tone, x, y]) => ({
+    ['dragon', '機械龍型', '擁有火焰般的勇氣，越困難越不退縮。', 'ember', .42, .58, 'left'],
+    ['rabbit', '月兔型', '看起來可愛，卻藏著驚人的智慧。', 'moon', .48, .64, 'left'],
+    ['shadow', '暗影型', '冷靜而神秘，擅長觀察與思考。', 'violet', .49, .53, 'left'],
+    ['angel', '天使型', '溫柔的守護者，陪伴夥伴一起成長。', 'gold', .50, .56, 'front'],
+    ['titan', '重裝型', '堅定可靠，每一次失敗都讓它更加強大。', 'ember', .50, .56, 'front'],
+    ['cat', '機械貓型', '好奇心旺盛，喜歡探索未知的知識。', 'mint', .46, .58, 'left'],
+    ['cosmic', '宇宙型', '來自遙遠星際，夢想探索無限可能。', 'violet', .50, .50, 'front'],
+  ].map(([id, label, description, tone, x, y, battleFacing]) => ({
     id,
     label,
     description,
     tone,
+    battleFacing,
     effectAnchor: Object.freeze({ x, y }),
     variants: [{ skin: 'original', label: '專屬配色', src: newArt + `robot-${id}.webp` }],
   })),
@@ -54,7 +56,7 @@ export function resolveRobotArt(selection) {
   const selectionSkin = typeof selection === 'string' ? selection : selection?.robotSkin;
   const character = ROBOT_CATALOG.find(({ id }) => id === selection?.robotId) ?? ROBOT_CATALOG[0];
   const variant = character.variants.find(({ skin }) => skin === selectionSkin) ?? character.variants[0];
-  return { id: character.id, ...variant };
+  return { id: character.id, battleFacing: character.battleFacing, ...variant };
 }
 
 // 特效定位使用立繪內的相對座標，從左上角起算。
