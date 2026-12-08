@@ -6,6 +6,7 @@ import {
   COMPUTER,
   DRAW,
   PHASE,
+  END_REASON,
   createBattle,
   chooseQuestion,
   applyResult,
@@ -116,6 +117,7 @@ test('血量歸零：攻擊方獲勝，對戰結束', () => {
   assert.equal(state.hp[COMPUTER], 0);
   assert.equal(state.round, 9);
   assert.equal(state.deadline, null);
+  assert.equal(state.endReason, END_REASON.KNOCKOUT);
   assert.throws(() => chooseQuestion(state, q('q_99')), /finished/);
 });
 
@@ -130,6 +132,7 @@ test('回合用完：血多的一方獲勝', () => {
   assert.equal(state.round, RULES.MAX_ROUNDS);
   assert.deepEqual(state.hp, { [ME]: 4, [COMPUTER]: 5 });
   assert.equal(state.winner, COMPUTER);
+  assert.equal(state.endReason, END_REASON.MAX_ROUNDS);
 });
 
 test('回合用完：同血平手', () => {
@@ -197,4 +200,100 @@ test('unusedQuestions：只列出這一場還沒出過的題目', () => {
     ['q_01', 'q_03'],
   );
   assert.deepEqual(unusedQuestions(state, null), []);
+});
+
+// ===== 題目用完：提前結算（會議第 6 項，暫定） =====
+
+/** 用指定的學生題庫打一場：學生出題時依序挑還沒用過的題目，電腦出題用 cpu_ 編號 */
+function playWithBank(bankIds, answerFor = () => true) {
+  const bank = bankIds.map((id) => q(id));
+  let state = createBattle(ME, { now: NOW, questionIds: bankIds });
+  let cpu = 0;
+  while (state.phase !== PHASE.FINISHED) {
+    if (state.attacker === ME) {
+      const [next] = unusedQuestions(state, bank);
+      assert.ok(next, '輪到學生出題時一定還有題目可以出');
+      state = attack(state, next, answerFor(state));
+    } else {
+      cpu += 1;
+      state = attack(state, q(`cpu_${cpu}`), answerFor(state));
+    }
+  }
+  return state;
+}
+
+test('createBattle：給 questionIds 時記錄學生題庫，去掉重複', () => {
+  const state = createBattle(ME, { now: NOW, questionIds: ['q_01', 'q_02', 'q_02', 'q_03'] });
+  assert.deepEqual(state.playerQuestionIds, ['q_01', 'q_02', 'q_03']);
+  // 沒給就維持原本格式
+  assert.equal('playerQuestionIds' in createBattle(ME), false);
+});
+
+test('createBattle：questionIds 格式不對或少於開戰門檻時丟出錯誤', () => {
+  assert.throws(() => createBattle(ME, { questionIds: 'q_01' }), /陣列/);
+  assert.throws(() => createBattle(ME, { questionIds: ['q_01', '', 'q_03'] }), /空的/);
+  assert.throws(() => createBattle(ME, { questionIds: ['q_01', 'q_02'] }), /至少/);
+  assert.throws(() => createBattle(ME, { questionIds: ['q_01', 'q_01', 'q_01'] }), /至少/);
+});
+
+test('chooseQuestion：給了題庫時，學生不能出題庫以外的題目；電腦不受限制', () => {
+  const state = createBattle(ME, { questionIds: ['q_01', 'q_02', 'q_03'] });
+  assert.throws(() => chooseQuestion(state, q('q_99')), /不在學生/);
+  const computerTurn = attack(state, q('q_01'), true);
+  assert.doesNotThrow(() => chooseQuestion(computerTurn, q('cpu_01')));
+});
+
+test('題庫 3 題：學生出完 3 題、電腦也攻擊 3 次後提前比血量結算', () => {
+  const state = playWithBank(['q_01', 'q_02', 'q_03']);
+  assert.equal(state.phase, PHASE.FINISHED);
+  assert.equal(state.endReason, END_REASON.OUT_OF_QUESTIONS);
+  assert.equal(state.round, 6);
+  assert.equal(state.winner, DRAW);
+  assert.equal(state.deadline, null);
+});
+
+test('題庫 4 題：第 8 回合後提前結算，血多的一方獲勝', () => {
+  // 學生第一次作答答錯，其餘全部答對
+  let studentAnswers = 0;
+  const state = playWithBank(['q_01', 'q_02', 'q_03', 'q_04'], (s) => {
+    if (s.attacker !== COMPUTER) return true;
+    studentAnswers += 1;
+    return studentAnswers !== 1;
+  });
+  assert.equal(state.endReason, END_REASON.OUT_OF_QUESTIONS);
+  assert.equal(state.round, 8);
+  assert.deepEqual(state.hp, { [ME]: 4, [COMPUTER]: 5 });
+  assert.equal(state.winner, COMPUTER);
+});
+
+test('題庫 5 題以上：照原本規則打滿 10 回合', () => {
+  for (const size of [5, 6, 12]) {
+    const ids = Array.from({ length: size }, (_, i) => `q_${i + 1}`);
+    const state = playWithBank(ids);
+    assert.equal(state.endReason, END_REASON.MAX_ROUNDS, `題庫 ${size} 題`);
+    assert.equal(state.round, RULES.MAX_ROUNDS);
+  }
+});
+
+test('題目用完前有人血量歸零：一樣算擊倒，不算題目用完', () => {
+  // 電腦每次都答錯，學生每次都答對 → 學生需要 5 題才能擊倒，3 題時只能提前比血量
+  const three = playWithBank(['q_01', 'q_02', 'q_03'], (s) => s.attacker === ME ? false : true);
+  assert.equal(three.endReason, END_REASON.OUT_OF_QUESTIONS);
+  assert.deepEqual(three.hp, { [ME]: 5, [COMPUTER]: 2 });
+  assert.equal(three.winner, ME);
+
+  const five = playWithBank(['q_01', 'q_02', 'q_03', 'q_04', 'q_05'], (s) => s.attacker === ME ? false : true);
+  assert.equal(five.endReason, END_REASON.KNOCKOUT);
+  assert.equal(five.winner, ME);
+});
+
+test('隨機對戰：給了 3～6 題的題庫，每場都能結算，不會卡在題目用完', () => {
+  for (let game = 0; game < 400; game += 1) {
+    const size = 3 + (game % 4);
+    const ids = Array.from({ length: size }, (_, i) => `g${game}_${i}`);
+    const state = playWithBank(ids, () => Math.random() < 0.5);
+    assert.equal(state.phase, PHASE.FINISHED);
+    assert.ok(Object.values(END_REASON).includes(state.endReason));
+    assert.ok([ME, COMPUTER, DRAW].includes(state.winner));
+  }
 });
