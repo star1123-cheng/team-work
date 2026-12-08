@@ -137,6 +137,7 @@ export function createScanView(container, { onConfirmed, onBack } = {}) {
   const scanGuard = createLatestGuard();
   const confirmGuard = createLatestGuard();
   let currentDataUrl = '';
+  let isConfirming = false;
 
   const root = makeEl('section', 'game-card view');
   root.style.padding = 'var(--space-6)';
@@ -248,7 +249,7 @@ export function createScanView(container, { onConfirmed, onBack } = {}) {
   }
 
   function syncConfirmButton() {
-    confirmBtn.disabled = !textArea.value.trim();
+    confirmBtn.disabled = isConfirming || !textArea.value.trim();
   }
 
   function clearPreviewState() {
@@ -262,6 +263,7 @@ export function createScanView(container, { onConfirmed, onBack } = {}) {
   function resetPhoto() {
     photoGuard.invalidate();
     scanGuard.invalidate();
+    confirmGuard.invalidate();
     clearPreviewState();
     fileInput.value = '';
   }
@@ -287,9 +289,10 @@ export function createScanView(container, { onConfirmed, onBack } = {}) {
         resetPhoto();
         return;
       }
-      // 每次選圖遞增序號並清掉舊預覽，避免先選的圖片 A 晚完成時覆蓋後選的圖片 B
+      // 每次選圖遞增序號並作廢進行中的辨識／審題，避免舊回覆覆蓋新預覽或誤觸發 onConfirmed
       const token = photoGuard.next();
       scanGuard.invalidate();
+      confirmGuard.invalidate();
       clearPreviewState();
 
       const loading = createNotice('正在整理並縮小照片…');
@@ -328,6 +331,7 @@ export function createScanView(container, { onConfirmed, onBack } = {}) {
     async () => {
       if (!currentDataUrl) return;
       const token = scanGuard.next();
+      confirmGuard.invalidate();
       const imageToScan = currentDataUrl;
       clearStatus();
       resultBox.hidden = true;
@@ -359,18 +363,33 @@ export function createScanView(container, { onConfirmed, onBack } = {}) {
     { signal },
   );
 
-  textArea.addEventListener('input', syncConfirmButton, { signal });
+  textArea.addEventListener(
+    'input',
+    () => {
+      // 修改題目文字時作廢進行中的審題請求，避免舊文字的審題結果誤觸發 onConfirmed
+      confirmGuard.invalidate();
+      resultBox.hidden = true;
+      resultBox.replaceChildren();
+      if (isConfirming) {
+        showStatus(createNotice('題目已修改，請等目前驗算結束後再重新按「確認題目」。'));
+      }
+      syncConfirmButton();
+    },
+    { signal },
+  );
 
   confirmForm.addEventListener(
     'submit',
     async (event) => {
       event.preventDefault();
+      if (isConfirming) return;
       const text = textArea.value.trim();
       if (!text) {
         showStatus(createNotice('請先拍照辨識或輸入題目文字。', { error: true }));
         return;
       }
       const token = confirmGuard.next();
+      isConfirming = true;
       clearStatus();
       resultBox.hidden = true;
       resultBox.replaceChildren();
@@ -405,6 +424,7 @@ export function createScanView(container, { onConfirmed, onBack } = {}) {
         const msg = err instanceof ApiError ? err.message : '確認題目失敗，請稍後再試一次。';
         showStatus(createNotice(msg, { error: true }));
       } finally {
+        isConfirming = false;
         syncConfirmButton();
       }
     },
