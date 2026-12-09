@@ -205,7 +205,7 @@ test('unusedQuestions：只列出這一場還沒出過的題目', () => {
   assert.deepEqual(unusedQuestions(state, null), []);
 });
 
-// ===== 題目用完：提前結算（會議第 6 項，暫定） =====
+// ===== 題目用完：提前結算（會議第 6 項，2026-12-09 定案） =====
 
 /** 用指定的學生題庫打一場：學生出題時依序挑還沒用過的題目，電腦出題用 cpu_ 編號 */
 function playWithBank(bankIds, answerFor = () => true) {

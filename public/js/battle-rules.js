@@ -78,7 +78,7 @@ export const PHASE = Object.freeze({
  * - KNOCKOUT：有一方血量歸零
  * - MAX_ROUNDS：打滿 RULES.MAX_ROUNDS 回合，比血量
  * - OUT_OF_QUESTIONS：輪到學生出題，但題庫裡的題目這一場都用過了，提前比血量
- *   （開戰門檻 3 題，但打滿 10 回合學生要出 5 題；暫定用完就提前結算，第 3 天會議第 6 項確認）
+ *   （開戰門檻 3 題，但打滿 10 回合學生要出 5 題；用完就提前結算，2026-12-09 會議第 6 項定案）
  */
 export const END_REASON = Object.freeze({
   KNOCKOUT: 'knockout',
