@@ -1,5 +1,22 @@
 # 圖片盤點與效能驗收
 
+## 第 13-1C-4 階段技能圖騰
+
+八張皆為 384 × 384 透明 WebP，經 Edge 解碼驗證，匯入前後 SHA-256 一致。總計 535,128 bytes，每張低於 100,000 bytes。收藏室、競技場、技能收錄及結算紀錄共用同一批圖騰，依畫面需要延後載入。
+
+| 路徑（相對於 `public/assets/`） | 技能 | 位元組 |
+| --- | --- | ---: |
+| `skills/skill-lightning.webp` | 雷光衝擊 | 62,716 |
+| `skills/skill-fire.webp` | 烈焰爆破 | 67,238 |
+| `skills/skill-ice.webp` | 寒冰裂解 | 71,094 |
+| `skills/skill-dimension.webp` | 次元裂隙 | 65,250 |
+| `skills/skill-quantum.webp` | 量子脈衝 | 64,488 |
+| `skills/skill-matrix.webp` | 幻域矩陣 | 66,006 |
+| `skills/skill-time.webp` | 時空領域 | 71,314 |
+| `skills/skill-star.webp` | 星核裁決 | 67,022 |
+
+## 第 11-6 階段圖片盤點
+
 第 11-6 階段盤點 `public/assets/` 的 25 張 WebP 和 8 張 SVG。下表路徑相對於 `public/assets/`。SVG 的原始尺寸列出 viewBox，而點陣圖列出像素尺寸。透明指可解碼出非全不透明的像素。
 
 顯示尺寸是 Edge 實測的 CSS px，桌機為 1366 × 900，手機為 390 × 844。列出可重現的代表場景；其他造型使用同一組版面容器，實際繪製尺寸依各圖長寬比調整。特效尺寸在播放中取樣，會隨動畫變動。背景尺寸由 CSS 平鋪規則換算，超出視窗的部分由場景裁切。

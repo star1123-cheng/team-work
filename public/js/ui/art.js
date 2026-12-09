@@ -17,5 +17,6 @@ export function setBattleRobotArt(image, selection, facing) {
   applyRobotArt(image, art);
   // 正面立繪以左側為原圖，右側使用鏡像。
   const originalFacing = art.battleFacing === 'front' ? 'right' : art.battleFacing;
+  image.dataset.facing = facing;
   image.dataset.mirrored = String(originalFacing !== facing);
 }

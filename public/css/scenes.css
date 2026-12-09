@@ -220,7 +220,6 @@ body:has(.game-scene:not([hidden])) {
   gap: var(--space-3);
 }
 .skill-reward-robot { width: 100%; max-width: 11rem; justify-self: center; }
-.skill-reward .skill-collectible { min-width: 0; border-color: var(--accent-gold); }
 .skill-reward-actions { display: flex; flex-wrap: wrap; gap: var(--space-2); }
 .skill-reward-actions button { max-width: 100%; white-space: normal; }
 @media (max-width: 600px) {
@@ -493,8 +492,6 @@ body:has(.game-scene:not([hidden])) {
   box-shadow: inset 0 0 var(--space-5) var(--tint-green), 0 0 var(--space-3) var(--tint-green);
 }
 .workshop-view[data-equipping] .workshop-status { font-weight: 900; }
-.collection-filters select { min-height: var(--touch); margin-top: var(--space-2); }
-
 .collection-view [data-difficulty="1"] { --skill-edge: var(--accent-cyan); --skill-face: var(--tint-cyan); }
 .collection-view [data-difficulty="2"] { --skill-edge: var(--accent-purple); --skill-face: var(--tint-purple); }
 .collection-view [data-difficulty="3"] { --skill-edge: var(--accent-gold); --skill-face: var(--tint-gold); }
@@ -522,33 +519,17 @@ body:has(.game-scene:not([hidden])) {
   font-size: clamp(1.42rem, 2.5vw, 2.3rem);
   font-weight: 950;
 }
-.collection-filters {
-  display: flex;
-  flex-wrap: wrap;
-  gap: var(--space-3);
-  align-items: end;
-  justify-content: space-between;
-  border-top: 1px solid var(--console-edge);
-  padding-top: var(--space-3);
-  margin-top: var(--space-3);
-}
 .difficulty-options { display: flex; flex-wrap: wrap; gap: var(--space-2); padding-bottom: var(--space-1); }
 .difficulty-options .button { padding-inline: clamp(var(--space-2), 1.4vw, var(--space-4)); }
 .difficulty-options [aria-pressed="true"] { color: var(--neon-lime); border-color: var(--line-lime); background: var(--tint-green); }
-.collection-filters .field { width: min(100%, 15rem); margin: 0; }
 .collection-results { margin-top: var(--space-5); color: var(--muted); font-weight: 750; }
 .collection-results:empty, .collection-status:empty, .collection-grid:empty { display: none; }
 .collection-status { margin-top: var(--space-4); }
 .collection-status .button { margin-top: var(--space-3); }
 .collection-grid {
   display: grid;
-  grid-template-columns: repeat(4, minmax(0, 1fr));
   gap: var(--space-4);
   margin-top: var(--space-3);
-}
-.skill-collectible, .skill-detail {
-  --skill-edge: var(--accent-cyan);
-  --skill-face: var(--tint-cyan);
 }
 .skill-collectible {
   position: relative;
@@ -557,7 +538,7 @@ body:has(.game-scene:not([hidden])) {
   justify-content: stretch;
   display: grid;
   grid-template-columns: minmax(0, 1fr);
-  grid-template-rows: auto minmax(3.4rem, 1fr) auto auto;
+  grid-template-rows: auto minmax(3.4rem, 1fr) auto;
   align-content: start;
   row-gap: var(--space-3);
   min-width: 0;
@@ -569,42 +550,7 @@ body:has(.game-scene:not([hidden])) {
   box-shadow: none;
   filter: drop-shadow(0 4px 0 var(--neon-shadow));
 }
-.skill-collectible::before, .skill-collectible::after {
-  content: "";
-  position: absolute;
-  clip-path: polygon(14px 0, 100% 0, 100% calc(100% - 14px), calc(100% - 14px) 100%, 0 100%, 0 14px);
-  pointer-events: none;
-}
-.skill-collectible::before { z-index: -2; inset: 0; background: linear-gradient(145deg, var(--skill-edge), var(--console-edge) 62%, var(--skill-edge)); }
-.skill-collectible::after {
-  z-index: -1;
-  inset: 2px;
-  background:
-    linear-gradient(90deg, var(--skill-edge), transparent) 14px 4px / 47% 2px no-repeat,
-    radial-gradient(ellipse at 10% 0%, var(--skill-face), transparent 70%),
-    var(--terminal-surface);
-}
-.skill-card-header { display: flex; align-items: center; gap: var(--space-3); min-width: 0; }
-.skill-unit-mark {
-  flex: none;
-  display: grid;
-  place-items: center;
-  width: 3rem;
-  aspect-ratio: 1;
-  clip-path: polygon(23% 0, 77% 0, 100% 50%, 77% 100%, 23% 100%, 0 50%);
-  background: linear-gradient(150deg, var(--skill-edge), var(--skill-face) 80%);
-  color: var(--neon-night);
-  text-shadow: 0 1px var(--light-edge);
-  font-size: 1.38rem;
-  font-weight: 950;
-}
-.skill-unit, .skill-grade, .skill-question { display: block; overflow-wrap: anywhere; }
-.skill-unit { font-size: clamp(1rem, 1.35vw, 1.17rem); line-height: 1.25; }
-.skill-grade { margin-top: var(--space-1); color: var(--muted); font-size: .88rem; }
-.skill-question { color: var(--text); line-height: 1.55; font-weight: 650; white-space: pre-wrap; }
-.skill-stars { color: var(--skill-edge); letter-spacing: .13em; font-size: 1.08rem; }
 .skill-open { justify-self: end; font-size: .9rem; color: var(--skill-edge); }
-.skill-collectible[data-selected="true"]::before, .skill-collectible:focus-visible::before { background: var(--skill-edge); }
 .skill-collectible:not(:disabled):active { box-shadow: none; }
 .skill-detail {
   max-width: 42rem;
@@ -615,14 +561,8 @@ body:has(.game-scene:not([hidden])) {
 .skill-detail [data-skill-detail] { display: grid; gap: var(--space-5); }
 .skill-detail .skill-question { font-size: 1.14rem; }
 @media (hover: hover) {
-  .skill-collectible:not(:disabled):hover, .workshop-module :is(.character-option, .skin-option):hover { transform: translateY(-2px); }
-  .skill-collectible:not(:disabled):active, .workshop-module :is(.character-option, .skin-option):active { transform: translateY(3px); }
-}
-@media (max-width: 1470px) {
-  .collection-grid { grid-template-columns: repeat(3, minmax(0, 1fr)); }
-}
-@media (max-width: 920px) {
-  .collection-grid { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+  .workshop-module :is(.character-option, .skin-option):hover { transform: translateY(-2px); }
+  .workshop-module :is(.character-option, .skin-option):active { transform: translateY(3px); }
 }
 @media (max-width: 900px) and (orientation: portrait), (max-width: 720px) {
   .workshop-layout { grid-template-columns: minmax(0, 1fr); gap: var(--space-6); }
@@ -635,7 +575,6 @@ body:has(.game-scene:not([hidden])) {
   .workshop-actions { display: grid; grid-template-columns: 1fr 1fr; }
   .workshop-actions .button { padding-inline: var(--space-2); }
   .scene-header { gap: var(--space-2) var(--space-3); flex-wrap: wrap; }
-  .collection-grid { grid-template-columns: minmax(0, 1fr); }
   .collection-stats { grid-template-columns: repeat(2, minmax(0, 1fr)); }
   .collection-stats > div:nth-child(3) { border-inline-start: 0; }
   .collection-stats > div:nth-child(n + 3) { border-top: 1px solid var(--console-edge); }
@@ -644,5 +583,5 @@ body:has(.game-scene:not([hidden])) {
 }
 @media (prefers-reduced-motion: reduce) {
   .workshop-preview .robot-touch:not([data-greeting]) .robot, .workshop-deck { animation: none; transition: none; }
-  .skill-collectible:not(:disabled):is(:hover, :active), .workshop-module :is(.character-option, .skin-option):is(:hover, :active) { transform: none; }
+  .workshop-module :is(.character-option, .skin-option):is(:hover, :active) { transform: none; }
 }

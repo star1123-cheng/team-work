@@ -18,7 +18,8 @@ const characters = [
   {
     id: DEFAULT_ROBOT_ID,
     battleFacing: 'right',
-    label: '閃電型',
+    label: '雷霆裁決者',
+    englishName: 'Thunder Judicator',
     description: '充滿活力的冒險夥伴，隨時準備迎接挑戰！',
     variants: [
       { skin: 'blue', label: '科技藍', src: originalArt + 'robot-blue.webp' },
@@ -27,16 +28,17 @@ const characters = [
     ],
   },
   ...[
-    ['dragon', '機械龍型', '擁有火焰般的勇氣，越困難越不退縮。', 'ember', .42, .58, 'left'],
-    ['rabbit', '月兔型', '看起來可愛，卻藏著驚人的智慧。', 'moon', .48, .64, 'left'],
-    ['shadow', '暗影型', '冷靜而神秘，擅長觀察與思考。', 'violet', .49, .53, 'left'],
-    ['angel', '天使型', '溫柔的守護者，陪伴夥伴一起成長。', 'gold', .50, .56, 'front'],
-    ['titan', '重裝型', '堅定可靠，每一次失敗都讓它更加強大。', 'ember', .50, .56, 'front'],
-    ['cat', '機械貓型', '好奇心旺盛，喜歡探索未知的知識。', 'mint', .46, .58, 'left'],
-    ['cosmic', '宇宙型', '來自遙遠星際，夢想探索無限可能。', 'violet', .50, .50, 'front'],
-  ].map(([id, label, description, tone, x, y, battleFacing]) => ({
+    ['dragon', '焚天赤龍', 'Inferno Dragon', '擁有火焰般的勇氣，越困難越不退縮。', 'ember', .42, .58, 'left'],
+    ['rabbit', '幻月星兔', 'Lunar Phantom', '看起來可愛，卻藏著驚人的智慧。', 'moon', .48, .64, 'left'],
+    ['shadow', '暗夜弒神者', 'Shadow Reaper', '冷靜而神秘，擅長觀察與思考。', 'violet', .49, .53, 'left'],
+    ['angel', '六翼神諭者', 'Divine Seraph', '溫柔的守護者，陪伴夥伴一起成長。', 'gold', .50, .56, 'front'],
+    ['titan', '泰坦破滅者', 'Titan Destroyer', '堅定可靠，每一次失敗都讓它更加強大。', 'ember', .50, .56, 'front'],
+    ['cat', '幻影靈貓', 'Phantom Lynx', '好奇心旺盛，喜歡探索未知的知識。', 'mint', .46, .58, 'left'],
+    ['cosmic', '星穹守望者', 'Cosmic Guardian', '來自遙遠星際，夢想探索無限可能。', 'violet', .50, .50, 'front'],
+  ].map(([id, label, englishName, description, tone, x, y, battleFacing]) => ({
     id,
     label,
+    englishName,
     description,
     tone,
     battleFacing,
@@ -51,10 +53,14 @@ export const ROBOT_CATALOG = Object.freeze(characters.map((character) => Object.
   variants: Object.freeze(character.variants.map((variant) => Object.freeze(variant))),
 })));
 
+export function getRobotCharacter(robotId) {
+  return ROBOT_CATALOG.find(({ id }) => id === robotId) ?? ROBOT_CATALOG[0];
+}
+
 // 舊帳號可能只有 robotSkin。暱稱由使用者設定獨立管理。
 export function resolveRobotArt(selection) {
   const selectionSkin = typeof selection === 'string' ? selection : selection?.robotSkin;
-  const character = ROBOT_CATALOG.find(({ id }) => id === selection?.robotId) ?? ROBOT_CATALOG[0];
+  const character = getRobotCharacter(selection?.robotId);
   const variant = character.variants.find(({ skin }) => skin === selectionSkin) ?? character.variants[0];
   return { id: character.id, battleFacing: character.battleFacing, ...variant };
 }
@@ -67,5 +73,5 @@ export function getRobotEffectAnchor(robotId) {
 }
 
 export function getRobotGreetings(robotId) {
-  return (ROBOT_CATALOG.find(({ id }) => id === robotId) ?? ROBOT_CATALOG[0]).greetings;
+  return getRobotCharacter(robotId).greetings;
 }

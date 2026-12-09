@@ -1,12 +1,14 @@
 import { api, MOCK_MODE } from './api.js';
 import { mockComputerQuestions } from './mock-data.js';
 import { ART_PATH, setBattleRobotArt, setRobotArt } from './ui/art.js';
+import { getRobotCharacter } from './ui/robot-catalog.js';
 import { formatRobotNickname } from './ui/nickname-catalog.js';
 import { audio } from './ui/audio-manager.js';
 import { withBusyButton } from './ui/components.js';
 import { createBattleEffects, prepareBattleEffects } from './ui/battle-effects.js';
 import { createBattleResult } from './ui/battle-result.js';
-import { makeText, skillContents } from './ui/skill-card.js';
+import { applySkillFrame, makeText, skillContents } from './ui/skill-card.js';
+import { createSkillMotion } from './ui/skill-motion.js';
 import * as rules from './battle-rules.js';
 
 const phaseLabels = {
@@ -81,16 +83,20 @@ export function openBattle(view, { profile, robot, questions, onReplay, onBack, 
   let clockTimer;
   let visibleHp;
   let selectedQuestion;
+  let previewCard;
+  const skillMotion = createSkillMotion('skill-battle');
   let pending = false;
   const records = [];
 
   el('player-name').textContent = playerName;
+  el('player-character').textContent = getRobotCharacter(robot.robotId).label;
+  el('computer-character').textContent = getRobotCharacter().label;
   setBattleRobotArt(el('player-art'), robot, 'right');
   setBattleRobotArt(el('computer-art'), 'red', 'left');
   const skillCards = questions.map((question) => {
     const card = document.createElement('article');
     card.className = 'battle-skill';
-    card.dataset.difficulty = question.difficulty;
+    applySkillFrame(card, question.difficulty);
     const face = document.createElement('div');
     face.className = 'battle-skill-face';
     face.append(skillContents(question));
@@ -99,21 +105,38 @@ export function openBattle(view, { profile, robot, questions, onReplay, onBack, 
     actions.className = 'battle-skill-actions';
     const details = makeText('button', 'button button-secondary', '詳情');
     details.type = 'button';
+    details.dataset.audioCue = 'none';
     details.setAttribute('aria-haspopup', 'dialog');
     details.addEventListener('click', () => {
-      skillDialog.dataset.difficulty = question.difficulty;
+      if (skillDialog.open) return;
+      clearSkillPreview();
+      applySkillFrame(skillDialog, question.difficulty);
       el('battle-skill-detail').replaceChildren(skillContents(question));
       skillDialog.showModal();
+      if (card.dataset.used !== 'true') {
+        previewCard = card;
+        card.dataset.preview = 'true';
+        skillMotion.play(skillDialog, 'select');
+      }
     });
     const use = makeText('button', 'button button-primary', '出題');
     use.type = 'button';
     use.dataset.audioCue = 'none';
-    use.addEventListener('click', () => displayPlayerAttack(question));
+    use.addEventListener('click', () => displayPlayerAttack(question, card));
     actions.append(details, use);
     card.append(face, status, actions);
     return { card, question, status, use };
   });
   el('skills').replaceChildren(...skillCards.map(({ card }) => card));
+  function clearSkillPreview() {
+    if (!previewCard) return;
+    delete previewCard.dataset.preview;
+    previewCard = undefined;
+    if (view.dataset.phase === 'choose') skillMotion.clear();
+  }
+  skillDialog.addEventListener('close', () => {
+    if (!skillDialog.open) clearSkillPreview();
+  });
 
   function showHealth() {
     playerHealth(visibleHp[player]);
@@ -179,16 +202,16 @@ export function openBattle(view, { profile, robot, questions, onReplay, onBack, 
     clockTimer = setInterval(updateClock, 250);
   }
 
-  function displayPlayerAttack(question) {
+  function displayPlayerAttack(question, card) {
     if (state.phase !== PHASE.CHOOSING || view.dataset.phase !== 'choose' ||
       pending || state.usedQuestionIds.includes(question.questionId)) return;
     if (rules.isTimeUp(state)) {
       updateClock();
       return;
     }
-    audio.play('skill');
     selectedQuestion = question.questionId;
     state = rules.chooseQuestion(state, question);
+    skillMotion.play(card, 'launch');
     resolveTurn(rules.computerAnswers(state.currentQuestion.difficulty));
   }
 
@@ -205,6 +228,7 @@ export function openBattle(view, { profile, robot, questions, onReplay, onBack, 
 
   function stopBattle(message) {
     clearInterval(clockTimer);
+    skillMotion.clear();
     render(message, 'stopped');
   }
 
@@ -315,6 +339,7 @@ export function openBattle(view, { profile, robot, questions, onReplay, onBack, 
     if (view.hidden || (example ? !MOCK_MODE : state.phase !== PHASE.FINISHED)) return;
     clearInterval(clockTimer);
     effects.clear();
+    skillMotion.clear();
     view.hidden = true;
     document.body.classList.remove('in-arena');
     result.open({
@@ -343,6 +368,7 @@ export function openBattle(view, { profile, robot, questions, onReplay, onBack, 
     disposed = true;
     clearInterval(clockTimer);
     effects.dispose();
+    skillMotion.clear();
     result.dispose();
     records.length = 0;
     if (skillDialog.open) skillDialog.close();

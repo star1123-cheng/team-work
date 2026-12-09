@@ -275,6 +275,7 @@ function play(name, scope = 'ui') {
 export const audio = {
   unlock,
   play,
+  clearCueScope(scope) { clearCues([scope]); },
   subscribe(listener) {
     listeners.add(listener);
     listener({ ...preferences }, ready());
@@ -300,7 +301,7 @@ export const audio = {
     scene = next;
     pausedStep = 0;
     pendingResult = resultCue;
-    clearCues(['battle', 'countdown', 'result']);
+    clearCues(['battle', 'countdown', 'result', 'skill-collection', 'skill-battle', 'skill-reward']);
     try {
       ducked = false;
       applyMix();

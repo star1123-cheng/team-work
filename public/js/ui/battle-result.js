@@ -1,7 +1,8 @@
 import { ART_PATH, setRobotArt } from './art.js';
+import { getRobotCharacter } from './robot-catalog.js';
 import { formatRobotNickname } from './nickname-catalog.js';
 import { audio } from './audio-manager.js';
-import { makeText } from './skill-card.js';
+import { applySkillFrame, makeText, skillContents } from './skill-card.js';
 
 const outcomes = {
   victory: {
@@ -34,16 +35,14 @@ function renderRecord({ question, status, answer }) {
   item.className = 'result-record';
   item.dataset.status = status;
   item.tabIndex = -1;
-  const classification = [
-    question.unit,
-    [1, 2, 3].includes(question.difficulty) ? `難度 ${'★'.repeat(question.difficulty)}` : '',
-  ].filter(Boolean).join('・');
+  applySkillFrame(item, question.difficulty);
   const label = makeText('span', 'result-record-status', statusLabels[status]);
   const heading = document.createElement('div');
   heading.className = 'result-record-meta';
   heading.append(label);
-  if (classification) heading.append(makeText('span', '', classification));
-  item.append(heading, makeText('p', 'result-record-question', question.text));
+  const contents = skillContents(question);
+  contents.querySelector('.skill-question').classList.add('result-record-question');
+  item.append(heading, contents);
   if (answer) item.append(makeText('p', 'result-record-answer', `你的作答：${answer}`));
   return item;
 }
@@ -116,6 +115,7 @@ export function createBattleResult(view, { onReplay, onBack, onLearn }) {
       if (!opponent.hidden) setRobotArt(opponent, 'red');
       setRobotArt(find('[data-result-robot]'), robot);
       find('[data-result-name]').textContent = formatRobotNickname(robot.robotName);
+      find('[data-result-character]').textContent = getRobotCharacter(robot.robotId).label;
 
       const correct = records.filter((entry) => entry.status === 'correct').length;
       const incorrect = records.filter((entry) => entry.status === 'incorrect').length;

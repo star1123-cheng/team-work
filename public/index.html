@@ -13,6 +13,8 @@
   <link rel="stylesheet" href="/css/battle.css">
   <link rel="stylesheet" href="/css/scenes.css">
   <link rel="stylesheet" href="/css/result.css">
+  <link rel="stylesheet" href="/css/skill-card.css">
+  <link rel="stylesheet" href="/css/collection.css">
   <link rel="stylesheet" href="/css/audio.css">
   <script type="module" src="/js/ui/home.js"></script>
   <script type="module" src="/js/ui/audio-settings.js"></script>
@@ -93,6 +95,7 @@
         </div>
         <div class="robot-controls">
           <strong class="robot-name" id="robot-name"></strong>
+          <span class="robot-formal-name" id="robot-formal-name"></span>
           <button type="button" class="button button-secondary skin-button" data-robot-settings><svg class="icon" aria-hidden="true"><use href="/assets/icons.svg#robot"></use></svg> 更換造型</button>
         </div>
       </section>
@@ -156,6 +159,7 @@
           <div class="workshop-nametag">
             <span data-preview-skin></span>
             <h2 data-preview-character></h2>
+            <p class="robot-formal-name" lang="en" data-preview-english></p>
             <strong class="workshop-stage-name" data-workshop-stage-name></strong>
             <p data-preview-description></p>
           </div>
@@ -213,25 +217,44 @@
       </header>
       <div class="scene-panel collection-console">
         <dl class="collection-stats" aria-label="技能收藏統計">
-          <div class="collection-total"><dt>已收集技能</dt><dd data-count="all">—</dd></div>
+          <div class="collection-total"><dt>已載入技能</dt><dd data-count="all">—</dd></div>
           <div data-difficulty="1"><dt><span aria-hidden="true">★</span> 基礎</dt><dd data-count="1">—</dd></div>
           <div data-difficulty="2"><dt><span aria-hidden="true">★★</span> 進階</dt><dd data-count="2">—</dd></div>
           <div data-difficulty="3"><dt><span aria-hidden="true">★★★</span> 挑戰</dt><dd data-count="3">—</dd></div>
         </dl>
-        <div class="collection-filters" hidden>
+        <p class="collection-scope">統計以本次載入的題目為準，最多 50 題。</p>
+      </div>
+      <div class="collection-layout">
+        <aside class="scene-panel collection-categories" aria-labelledby="collection-categories-title">
+          <h2 id="collection-categories-title">技能分類</h2>
+          <div data-skill-categories role="group" aria-labelledby="collection-categories-title"></div>
+        </aside>
+        <section class="collection-library" aria-labelledby="collection-library-title">
+          <div class="collection-toolbar">
+            <h2 id="collection-library-title">技能圖鑑</h2>
+            <label class="field">排序<select class="input" data-skill-sort>
+              <option value="newest">最新收錄</option>
+              <option value="oldest">最早收錄</option>
+              <option value="stars">星級由高到低</option>
+            </select></label>
+          </div>
           <div class="difficulty-options" role="group" aria-label="篩選難度">
             <button type="button" class="button button-secondary" data-filter="all" aria-pressed="true">全部</button>
             <button type="button" class="button button-secondary" data-filter="1" aria-pressed="false"><span aria-hidden="true">★</span> 基礎</button>
             <button type="button" class="button button-secondary" data-filter="2" aria-pressed="false"><span aria-hidden="true">★★</span> 進階</button>
             <button type="button" class="button button-secondary" data-filter="3" aria-pressed="false"><span aria-hidden="true">★★★</span> 挑戰</button>
           </div>
-          <label class="field">數學單元<select class="input" data-unit-filter></select></label>
-        </div>
+          <p class="collection-results" role="status"></p>
+          <div class="collection-status"></div>
+          <div class="collection-grid" aria-label="已收集的技能"></div>
+        </section>
+        <aside class="scene-panel collection-inspector" id="collection-inspector" tabindex="0" aria-labelledby="collection-inspector-title">
+          <h2 id="collection-inspector-title">技能詳情</h2>
+          <p class="collection-detail-placeholder">選一張技能卡，查看完整題目。</p>
+          <div data-collection-detail></div>
+        </aside>
       </div>
-      <p class="collection-results" role="status"></p>
-      <div class="collection-status"></div>
-      <div class="collection-grid" aria-label="已收集的技能"></div>
-      <dialog class="game-card game-dialog skill-detail" aria-labelledby="skill-detail-title">
+      <dialog class="game-card game-dialog skill-detail" id="collection-dialog" aria-labelledby="skill-detail-title">
         <div class="dialog-heading">
           <h2 id="skill-detail-title">技能詳情</h2>
           <form method="dialog"><button class="button button-secondary" type="submit" autofocus>關閉</button></form>
@@ -259,7 +282,10 @@
             <img class="result-opponent" data-result-opponent alt="" width="820" height="897" hidden>
             <figure class="result-player">
               <img data-result-robot alt="" width="820" height="894">
-              <figcaption data-result-name></figcaption>
+              <figcaption>
+                <span data-result-name></span>
+                <span class="robot-formal-name" data-result-character></span>
+              </figcaption>
             </figure>
           </div>
         </div>
@@ -333,6 +359,7 @@
     <div class="battle-hud" aria-label="戰鬥資訊">
       <section class="fighter-hud hud-player" aria-label="玩家血量">
         <div class="hud-identity"><span>我方</span><strong data-player-name></strong><span class="health-value" data-player-value></span></div>
+        <span class="robot-formal-name" data-player-character></span>
         <div class="health" data-player-hp aria-hidden="true"></div>
       </section>
       <div class="battle-meta">
@@ -342,6 +369,7 @@
       </div>
       <section class="fighter-hud hud-computer" aria-label="電腦血量">
         <div class="hud-identity"><span>對手</span><strong>電腦機器人</strong><span class="health-value" data-computer-value></span></div>
+        <span class="robot-formal-name" data-computer-character></span>
         <div class="health" data-computer-hp aria-hidden="true"></div>
       </section>
     </div>
@@ -349,11 +377,15 @@
       <div class="battle-camera">
         <div class="fighter fighter-player" data-fighter="player">
           <span class="fighter-spark" aria-hidden="true"></span>
-          <div class="fighter-rig"><img class="fighter-art" data-player-art alt="" width="820" height="894"></div>
+          <div class="fighter-rig">
+            <div class="fighter-stance"><img class="fighter-art" data-player-art alt="" width="820" height="894"></div>
+          </div>
         </div>
         <div class="fighter fighter-computer" data-fighter="computer">
           <span class="fighter-spark" aria-hidden="true"></span>
-          <div class="fighter-rig"><img class="fighter-art" data-computer-art alt="" width="820" height="897"></div>
+          <div class="fighter-rig">
+            <div class="fighter-stance"><img class="fighter-art" data-computer-art alt="" width="820" height="897"></div>
+          </div>
         </div>
         <div class="battle-effects" aria-hidden="true"></div>
       </div>

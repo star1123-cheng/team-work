@@ -3,6 +3,7 @@ import { audio } from './audio-manager.js';
 import { clearRobotGreetings } from './robot-stage.js';
 import { createNotice, showDialog, withBusyButton } from './components.js';
 import { setRobotArt } from './art.js';
+import { getRobotCharacter } from './robot-catalog.js';
 import { formatRobotNickname } from './nickname-catalog.js';
 import { createCollection } from './collection.js';
 import { createWorkshop } from './workshop.js';
@@ -294,6 +295,7 @@ function mountBattle(openBattle, profile, items) {
 function renderRobot() {
   const robot = robotPreview || user;
   byId('robot-name').textContent = formatRobotNickname(robot.robotName);
+  byId('robot-formal-name').textContent = getRobotCharacter(robot.robotId).label;
   setRobotArt(baseView.querySelector('.robot'), robot);
 }
 
