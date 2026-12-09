@@ -57,6 +57,12 @@ export const RULES = Object.freeze({
 /** 電腦機器人在對戰狀態裡的代號 */
 export const COMPUTER = 'computer';
 
+/**
+ * 學生題庫的題目編號格式：q_ 開頭，後面是英數字、底線或連字號。
+ * 收錄的題目是 q_{draftId}（api/dumbbot.js），電腦題庫是 cpu_ 開頭，兩邊不會重疊。
+ */
+export const PLAYER_QUESTION_ID_PATTERN = /^q_[A-Za-z0-9_-]{1,100}$/;
+
 /** 平手時 winner 的值（7-5 沒有規定，暫定，第 3 天會議確認） */
 export const DRAW = 'draw';
 
@@ -87,8 +93,9 @@ export const END_REASON = Object.freeze({
  * @param {string} myUid 學生的 uid（api.getCurrentUser() 的 uid）
  * @param {{ now?: number, questionIds?: string[] }} [options]
  *   now 是目前時間（毫秒），測試時才需要給。
- *   questionIds 是學生這一場可以出的題目編號；有給的話，學生只能出這些題目，
- *   而且題目用完時會自動提前結算。沒給就維持舊行為（題目用完由畫面自行處理）。
+ *   questionIds 是學生這一場可以出的題目編號（格式見 PLAYER_QUESTION_ID_PATTERN）；
+ *   有給的話，學生只能出這些題目，而且題目用完時會自動提前結算。
+ *   沒給就維持舊行為（題目用完由畫面自行處理）。
  */
 export function createBattle(myUid, { now = Date.now(), questionIds } = {}) {
   const uid = String(myUid ?? '').trim();
@@ -98,8 +105,9 @@ export function createBattle(myUid, { now = Date.now(), questionIds } = {}) {
   const bank = {};
   if (questionIds !== undefined) {
     if (!Array.isArray(questionIds)) throw new Error('createBattle：questionIds 必須是陣列');
-    const ids = [...new Set(questionIds.map((id) => String(id ?? '').trim()))];
-    if (ids.some((id) => !id)) throw new Error('createBattle：questionIds 不能有空的題目編號');
+    // 先檢查型別與格式，不把數字、物件硬轉成字串，再去掉重複、檢查開戰門檻
+    questionIds.forEach((id, i) => checkPlayerQuestionId(id, i));
+    const ids = [...new Set(questionIds)];
     if (!canStartBattle(ids.length)) {
       throw new Error(`createBattle：題庫至少要 ${RULES.MIN_QUESTIONS} 題才能開戰`);
     }
@@ -115,6 +123,9 @@ export function createBattle(myUid, { now = Date.now(), questionIds } = {}) {
     currentQuestion: null,
     deadline: now + RULES.CHOOSE_SECONDS * 1000,
     usedQuestionIds: [],
+    // 雙方各自出過的題目（「同一題只能用一次」和「題目用完」都只看出題那一方自己的紀錄，
+    // 避免電腦題目編號剛好和學生題目一樣時，學生的題目被誤算成用過）
+    usedQuestionIdsBy: { [uid]: [], [COMPUTER]: [] },
     round: 1,
     winner: null,
     ...bank,
@@ -131,7 +142,7 @@ export function chooseQuestion(state, question, { now = Date.now() } = {}) {
   requirePhase(state, PHASE.CHOOSING, 'chooseQuestion');
   const questionId = String(question?.questionId ?? '').trim();
   if (!questionId) throw new Error('chooseQuestion：題目缺少 questionId');
-  if (state.usedQuestionIds.includes(questionId)) {
+  if (usedBy(state, state.attacker).includes(questionId)) {
     throw new Error(`chooseQuestion：這一場已經出過 ${questionId}，同一題只能用一次`);
   }
   if (state.playerQuestionIds && state.attacker !== COMPUTER && !state.playerQuestionIds.includes(questionId)) {
@@ -139,13 +150,17 @@ export function chooseQuestion(state, question, { now = Date.now() } = {}) {
   }
   const difficulty = checkDifficulty(question.difficulty, 'chooseQuestion');
 
-  return {
+  const next = {
     ...copyState(state),
     phase: PHASE.ANSWERING,
     currentQuestion: { questionId, text: String(question.text ?? ''), difficulty },
     deadline: now + timeLimit(difficulty) * 1000,
     usedQuestionIds: [...state.usedQuestionIds, questionId],
   };
+  if (next.usedQuestionIdsBy) {
+    next.usedQuestionIdsBy[state.attacker] = [...usedBy(state, state.attacker), questionId];
+  }
+  return next;
 }
 
 /**
@@ -242,9 +257,10 @@ export function canStartBattle(questionCount) {
  * 開戰門檻 3 題，但學生最多要攻擊 5 次，題目可能會用完。
  * createBattle 有給 questionIds 時，用完會由 applyResult 自動提前結算，
  * 所以輪到學生出題時這裡不會回傳空陣列；沒給 questionIds 才可能回傳空陣列。
+ * 只看學生自己出過的題目，電腦出過的題目不影響。
  */
 export function unusedQuestions(state, questions) {
-  const used = new Set(state.usedQuestionIds);
+  const used = new Set(usedBy(state, playerOf(state)));
   return (Array.isArray(questions) ? questions : []).filter((q) => !used.has(String(q?.questionId)));
 }
 
@@ -258,14 +274,45 @@ function copyState(state) {
     currentQuestion: state.currentQuestion ? { ...state.currentQuestion } : null,
     usedQuestionIds: [...state.usedQuestionIds],
   };
+  if (state.usedQuestionIdsBy) {
+    copy.usedQuestionIdsBy = Object.fromEntries(
+      state.players.map((p) => [p, [...(state.usedQuestionIdsBy[p] ?? [])]]),
+    );
+  }
   if (state.playerQuestionIds) copy.playerQuestionIds = [...state.playerQuestionIds];
   return copy;
 }
 
-/** 有給學生題庫，而且裡面的題目這一場都用過了 */
+/** 學生（不是電腦的那一位） */
+function playerOf(state) {
+  return state.players.find((p) => p !== COMPUTER);
+}
+
+/**
+ * 某一方這一場出過的題目。
+ * 舊格式的狀態（沒有 usedQuestionIdsBy，例如 mock-data 的範例）退回用雙方共用的 usedQuestionIds。
+ */
+function usedBy(state, side) {
+  return state.usedQuestionIdsBy?.[side] ?? state.usedQuestionIds;
+}
+
+/** 有給學生題庫，而且裡面的題目學生這一場都出過了 */
 function isOutOfQuestions(state) {
-  return Boolean(state.playerQuestionIds) &&
-    state.playerQuestionIds.every((id) => state.usedQuestionIds.includes(id));
+  if (!state.playerQuestionIds) return false;
+  const used = usedBy(state, playerOf(state));
+  return state.playerQuestionIds.every((id) => used.includes(id));
+}
+
+/** 檢查學生題庫的一個題目編號：必須是字串，而且符合 q_ 開頭的格式 */
+function checkPlayerQuestionId(id, index) {
+  const where = `questionIds 第 ${index + 1} 個`;
+  if (typeof id !== 'string') {
+    throw new Error(`createBattle：${where}必須是文字題目編號，收到 ${id === null ? 'null' : typeof id}`);
+  }
+  if (!id.trim()) throw new Error(`createBattle：${where}是空的題目編號`);
+  if (!PLAYER_QUESTION_ID_PATTERN.test(id)) {
+    throw new Error(`createBattle：${where}「${id}」不是學生題庫的題目編號（要是 q_ 開頭）`);
+  }
 }
 
 function finish(state, winner, endReason) {

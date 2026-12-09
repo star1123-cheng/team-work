@@ -39,6 +39,7 @@ test('createBattle：建立 7-5 格式的對戰狀態，學生先攻', () => {
     currentQuestion: null,
     deadline: NOW + 30_000,
     usedQuestionIds: [],
+    usedQuestionIdsBy: { [ME]: [], [COMPUTER]: [] },
     round: 1,
     winner: null,
   });
@@ -57,9 +58,11 @@ test('chooseQuestion：進入解題階段，依難度設定倒數，記錄用過
   assert.deepEqual(state.currentQuestion, { questionId: 'q_01', text: '題目 q_01', difficulty: 2 });
   assert.equal(state.deadline, NOW + 90_000);
   assert.deepEqual(state.usedQuestionIds, ['q_01']);
+  assert.deepEqual(state.usedQuestionIdsBy, { [ME]: ['q_01'], [COMPUTER]: [] });
   // 不會修改原本的狀態
   assert.equal(start.phase, PHASE.CHOOSING);
   assert.deepEqual(start.usedQuestionIds, []);
+  assert.deepEqual(start.usedQuestionIdsBy, { [ME]: [], [COMPUTER]: [] });
 });
 
 test('chooseQuestion：題目不會帶出答案等其他欄位', () => {
@@ -232,6 +235,7 @@ test('createBattle：給 questionIds 時記錄學生題庫，去掉重複', () =
 test('createBattle：questionIds 格式不對或少於開戰門檻時丟出錯誤', () => {
   assert.throws(() => createBattle(ME, { questionIds: 'q_01' }), /陣列/);
   assert.throws(() => createBattle(ME, { questionIds: ['q_01', '', 'q_03'] }), /空的/);
+  assert.throws(() => createBattle(ME, { questionIds: ['q_01', '   ', 'q_03'] }), /空的/);
   assert.throws(() => createBattle(ME, { questionIds: ['q_01', 'q_02'] }), /至少/);
   assert.throws(() => createBattle(ME, { questionIds: ['q_01', 'q_01', 'q_01'] }), /至少/);
 });
@@ -290,10 +294,119 @@ test('題目用完前有人血量歸零：一樣算擊倒，不算題目用完',
 test('隨機對戰：給了 3～6 題的題庫，每場都能結算，不會卡在題目用完', () => {
   for (let game = 0; game < 400; game += 1) {
     const size = 3 + (game % 4);
-    const ids = Array.from({ length: size }, (_, i) => `g${game}_${i}`);
+    const ids = Array.from({ length: size }, (_, i) => `q_g${game}_${i}`);
     const state = playWithBank(ids, () => Math.random() < 0.5);
     assert.equal(state.phase, PHASE.FINISHED);
     assert.ok(Object.values(END_REASON).includes(state.endReason));
     assert.ok([ME, COMPUTER, DRAW].includes(state.winner));
+  }
+});
+
+// ===== #47 審查補強：題號型別與格式、雙方分開追蹤 =====
+
+test('createBattle：questionIds 只收 q_ 開頭的文字題號，不把數字、物件轉成字串', () => {
+  const bad = [
+    [['q_01', 'q_02', 3], /第 3 個必須是文字/],
+    [['q_01', 'q_02', { id: 'q_03' }], /第 3 個必須是文字/],
+    [['q_01', null, 'q_03'], /第 2 個必須是文字.*null/],
+    [[undefined, 'q_02', 'q_03'], /第 1 個必須是文字/],
+    [['q_01', 'q_02', ['q_03']], /第 3 個必須是文字/],
+    [['q_01', 'q_02', 'cpu_01'], /不是學生題庫的題目編號/],
+    [['q_01', 'q_02', ' q_03'], /不是學生題庫的題目編號/],
+    [['q_01', 'q_02', 'q_'], /不是學生題庫的題目編號/],
+    [['q_01', 'q_02', 'q_a/b'], /不是學生題庫的題目編號/],
+    [['1', '2', '3'], /不是學生題庫的題目編號/],
+  ];
+  for (const [questionIds, message] of bad) {
+    assert.throws(() => createBattle(ME, { questionIds }), message, JSON.stringify(questionIds));
+  }
+  // 以前 [1, '1', 2, 3] 會被轉成 ['1', '2', '3'] 湊滿 3 題開戰，現在直接擋下
+  assert.throws(() => createBattle(ME, { questionIds: [1, '1', 2, 3] }), /必須是文字/);
+  // 正常的題號：收錄題目 q_{draftId}、mock 的 q_mock_01 都可以
+  const ok = createBattle(ME, { questionIds: ['q_AbC123xyz', 'q_mock_01', 'q_x-1'] });
+  assert.deepEqual(ok.playerQuestionIds, ['q_AbC123xyz', 'q_mock_01', 'q_x-1']);
+});
+
+test('createBattle：先檢查格式再去重，重複的合法題號不夠 3 題一樣不能開戰', () => {
+  assert.throws(() => createBattle(ME, { questionIds: ['q_01', 'q_01', 'q_02'] }), /至少/);
+  assert.deepEqual(
+    createBattle(ME, { questionIds: ['q_01', 'q_02', 'q_01', 'q_03'] }).playerQuestionIds,
+    ['q_01', 'q_02', 'q_03'],
+  );
+});
+
+test('雙方題號碰撞：電腦出過和學生一樣的編號，不算學生用過，不會提前結算', () => {
+  // 審查時發現的情境：學生題庫 3 題，電腦第 2 回合剛好出了 q_02
+  let state = createBattle(ME, { now: NOW, questionIds: ['q_01', 'q_02', 'q_03'] });
+  state = attack(state, q('q_01'), true);   // 第 1 回合：學生出 q_01
+  state = attack(state, q('q_02'), true);   // 第 2 回合：電腦出了同編號 q_02
+  assert.deepEqual(state.usedQuestionIdsBy, { [ME]: ['q_01'], [COMPUTER]: ['q_02'] });
+  assert.deepEqual(state.usedQuestionIds, ['q_01', 'q_02']);
+  state = attack(state, q('q_03'), true);   // 第 3 回合：學生出 q_03
+  state = attack(state, q('cpu_01'), true); // 第 4 回合：電腦出題
+
+  // 修正前：q_02 被算成學生用過，這裡就提前結算（學生只出了 2 題）
+  assert.equal(state.phase, PHASE.CHOOSING);
+  assert.equal(state.attacker, ME);
+  assert.equal(state.round, 5);
+  assert.deepEqual(
+    unusedQuestions(state, [q('q_01'), q('q_02'), q('q_03')]).map((x) => x.questionId),
+    ['q_02'],
+  );
+
+  // 學生還能出自己的 q_02，出完、電腦再攻擊一次後才提前結算，雙方各攻擊 3 次
+  state = attack(state, q('q_02'), true);
+  state = attack(state, q('cpu_02'), true);
+  assert.equal(state.phase, PHASE.FINISHED);
+  assert.equal(state.endReason, END_REASON.OUT_OF_QUESTIONS);
+  assert.equal(state.round, 6);
+  assert.deepEqual(state.usedQuestionIdsBy, {
+    [ME]: ['q_01', 'q_03', 'q_02'],
+    [COMPUTER]: ['q_02', 'cpu_01', 'cpu_02'],
+  });
+});
+
+test('雙方題號碰撞：同一方仍不能重複出同一題', () => {
+  let state = createBattle(ME, { questionIds: ['q_01', 'q_02', 'q_03', 'q_04'] });
+  state = attack(state, q('q_01'), true);
+  state = attack(state, q('q_01'), true);   // 電腦出同編號：允許（電腦自己沒出過）
+  assert.throws(() => chooseQuestion(state, q('q_01')), /只能用一次/); // 學生自己出過
+  state = attack(state, q('q_02'), true);
+  assert.throws(() => chooseQuestion(state, q('q_01')), /只能用一次/); // 電腦自己出過
+});
+
+test('舊格式的對戰狀態（沒有 usedQuestionIdsBy）仍照共用的 usedQuestionIds 判斷', () => {
+  const { usedQuestionIdsBy, ...legacy } = createBattle(ME, { now: NOW });
+  let state = attack(legacy, q('q_01'), true);
+  assert.equal('usedQuestionIdsBy' in state, false);
+  assert.deepEqual(state.usedQuestionIds, ['q_01']);
+  state = attack(state, q('cpu_01'), true);
+  assert.throws(() => chooseQuestion(state, q('q_01')), /只能用一次/);
+  assert.deepEqual(unusedQuestions(state, [q('q_01'), q('q_02')]).map((x) => x.questionId), ['q_02']);
+});
+
+test('隨機對戰：電腦常常出和學生一樣的編號，學生每題都出得到才結算', () => {
+  for (let game = 0; game < 400; game += 1) {
+    const size = 3 + (game % 4);
+    const ids = Array.from({ length: size }, (_, i) => `q_${i + 1}`);
+    const bank = ids.map((id) => q(id));
+    let state = createBattle(ME, { now: NOW, questionIds: ids });
+    let cpu = 0;
+    while (state.phase !== PHASE.FINISHED) {
+      if (state.attacker === ME) {
+        const left = unusedQuestions(state, bank);
+        assert.ok(left.length > 0, '輪到學生出題時一定還有題目可以出');
+        state = attack(state, left[Math.floor(Math.random() * left.length)], Math.random() < 0.5);
+      } else {
+        cpu += 1;
+        // 一半機率故意撞學生的題號
+        const id = Math.random() < 0.5 ? `q_${cpu}` : `cpu_${cpu}`;
+        state = attack(state, q(id), Math.random() < 0.5);
+      }
+    }
+    if (state.endReason === END_REASON.OUT_OF_QUESTIONS) {
+      assert.equal(state.usedQuestionIdsBy[ME].length, size, `題庫 ${size} 題要全部出完才算用完`);
+      assert.equal(state.round, size * 2);
+    }
   }
 });
