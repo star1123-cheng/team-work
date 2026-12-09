@@ -25,6 +25,7 @@ import { verifyUser, getDoc, runTransaction, SERVER_TIME } from './_lib/firebase
 import { generate, loadPrompt, wrapTag } from './_lib/gemini.js';
 import { useAiQuota, LIMITED_RESPONSE } from './_lib/usage.js';
 import { parseAnswer, rationalEquals, normalizeText } from './_lib/answer.js';
+import { toPlainMath } from './_lib/plain-math.js';
 
 /** 每一輪挑戰最多可以說明幾次（README：最多三次） */
 export const MAX_ATTEMPTS = 3;
@@ -132,13 +133,14 @@ async function generateSolutions(draft) {
 
   let retryHint = '';
   for (let i = 0; i < CHALLENGE_TRIES; i += 1) {
-    const result = await generate({
+    // 提示詞規定不要用 LaTeX；萬一 AI 還是寫了 \frac{1}{4}，先轉成 1/4 再交給程式檢查
+    const result = plainChallenge(await generate({
       system,
       prompt: prompt + retryHint,
       json: true,
       schema: CHALLENGE_SCHEMA,
       temperature: 0.8,
-    });
+    }));
     const problem = challengeProblem(result, draft.answer);
     if (!problem) {
       return {
@@ -152,6 +154,16 @@ async function generateSolutions(draft) {
     retryHint = `\n上一次寫的解法沒有通過檢查：${problem}。請照規定重新寫，必要時換一種迷思概念。`;
   }
   throw new HttpError(502, '笨笨想不出來，請再按一次試試看');
+}
+
+/** 把 AI 回傳的解法欄位轉成純文字（不是字串的欄位保持原樣，交給 challengeProblem 判斷） */
+export function plainChallenge(result) {
+  if (!result || typeof result !== 'object') return result;
+  const plain = { ...result };
+  for (const key of ['correctSolution', 'wrongSolution', 'misconception', 'correctFinalAnswer', 'wrongFinalAnswer']) {
+    if (typeof plain[key] === 'string') plain[key] = toPlainMath(plain[key]);
+  }
+  return plain;
 }
 
 // 會洩漏「這個解法是錯的」的字眼（提示詞也有規定，這裡由程式再擋一次）
@@ -289,7 +301,7 @@ async function askJudge(draft, explanation, attemptNo) {
   if (typeof result?.pass !== 'boolean' || typeof result?.feedback !== 'string' || !result.feedback.trim()) {
     throw new HttpError(502, 'AI 回覆的格式不正確，請再試一次');
   }
-  return { pass: result.pass, feedback: result.feedback.trim().slice(0, MAX_FEEDBACK_LENGTH) };
+  return { pass: result.pass, feedback: toPlainMath(result.feedback.trim()).slice(0, MAX_FEEDBACK_LENGTH) };
 }
 
 /**
