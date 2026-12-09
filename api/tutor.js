@@ -22,6 +22,22 @@ export const SAFE_HINT_REPLY =
 export const SAFE_DEMO_FALLBACK_REPLY =
   '沒關係，我們先把注意力放在第一步要怎麼列算式，不用急著算出結果！先想想看要用哪兩個數字開始算呢？';
 
+const TUTOR_SCHEMA = {
+  type: 'object',
+  properties: {
+    stepCorrect: { type: 'boolean' },
+    reply: { type: 'string' },
+  },
+  required: ['stepCorrect', 'reply'],
+};
+
+// 學生明確表達不會、卡住或要求提示的常見語句
+const HELP_REQUEST_PATTERN = /不會|不懂|不知道|看不懂|想不出|卡住|提示|教我|幫我|沒頭緒/;
+
+export function isHelpRequest(message) {
+  return HELP_REQUEST_PATTERN.test(String(message ?? ''));
+}
+
 const LEADING_ANSWER_PREFIX = /^(?:答案(?:是|為)?|答[:：]?|我覺得(?:是|為)?|應該是|是|＝|=)\s*/;
 const TRAILING_UNIT_SUFFIX =
   /\s*(?:平方公分|平方公尺|平方公里|立方公分|立方公尺|公分|公尺|公里|公升|毫升|公斤|公克|分鐘|小時|秒鐘|公畝|公頃|元|塊|包|人|位|個|瓶|盒|條|本|顆|枝|棵|倍|度|袋|張|頁|次|天|時|分|秒|cm2|m2|cm|km|kg|ml|m|g|l)?[。！!？?]*$/i;
@@ -133,36 +149,49 @@ export default createHandler(async (request) => {
     return json({ reply: SOLVED_REPLY, solved: true });
   }
 
-  // 2. 未答對時，先檢查每日 AI 用量，再請引導機器人提問
+  // 2. 未答對最終答案時，先檢查每日 AI 用量，再請引導機器人核對中間步驟並提問
   const quota = await useAiQuota(user.uid);
   if (quota.limited) return json(LIMITED_RESPONSE);
 
   const prevStuck = Number.isInteger(draft.tutorStuckCount) && draft.tutorStuckCount > 0 ? draft.tutorStuckCount : 0;
-  const nextStuck = prevStuck + 1;
-  const demoStep = nextStuck >= STUCK_DEMO_THRESHOLD;
+  const askingHelp = isHelpRequest(message);
+  // 只有先前已連續卡關滿 2 次且這次再卡關／求助時，才進入「示範一步」；避免把答對中間步驟誤當成卡關
+  const atDemoThreshold = prevStuck >= STUCK_DEMO_THRESHOLD - 1;
+  const forceDemoStep = atDemoThreshold && askingHelp;
+
+  const statusInstruction = forceDemoStep
+    ? `先前已連續卡關 ${prevStuck} 次，學生這次再次求助；示範一步模式：開啟（請設 stepCorrect 為 false，先溫柔安撫學生並只示範當前卡住的一小步，仍不可說出最終答案）`
+    : atDemoThreshold
+      ? `先前已連續卡關 ${prevStuck} 次；請先仔細核對學生這次的訊息是否已經答對你剛剛問的那一小步：若答對請設 stepCorrect 為 true、立刻肯定並推進下一步（不要說他卡住）；只有確實答錯時，才設 stepCorrect 為 false 並啟動「示範一步」（先安撫再示範關鍵一小步，仍不可說出最終答案）`
+      : '請先仔細核對學生是否已經答對你剛剛問的那一小步：若答對請設 stepCorrect 為 true、肯定並推進下一步；若答錯或表示不會，請設 stepCorrect 為 false，一次只問一個簡短引導問題（示範一步模式：關閉）';
 
   const system = await loadPrompt('tutor-system.md');
   const history = buildContextHistory(draft, prevHistory);
   const prompt = [
-    `<引導狀態>連續卡關次數：${nextStuck}；示範一步模式：${
-      demoStep ? '開啟（請先安撫學生並只示範第一步，仍不可說出最終答案）' : '關閉（一次只問一個簡短引導問題）'
-    }</引導狀態>`,
+    `<引導狀態>${statusInstruction}</引導狀態>`,
     wrapTag('學生訊息', message),
   ].join('\n');
 
-  const rawReply = await generate({
+  const rawResult = await generate({
     system,
     history,
     prompt,
-    temperature: 0.4,
+    json: true,
+    schema: TUTOR_SCHEMA,
+    temperature: 0.3,
   });
-  let reply = String(rawReply ?? '').trim();
+
+  // 學生明確求助時一律視為未完成當前步驟，避免模型誤標 stepCorrect: true
+  const stepCorrect = !askingHelp && rawResult?.stepCorrect === true;
+  const demoStep = !stepCorrect && atDemoThreshold;
+  let reply = typeof rawResult?.reply === 'string' ? rawResult.reply.trim() : '';
 
   // 3. 送回前端前由程式檢查有沒有洩漏答案；若洩漏則攔截改回安全引導語
   if (!reply || containsLeakedAnswer(reply, draft.answer)) {
     reply = demoStep ? SAFE_DEMO_FALLBACK_REPLY : SAFE_HINT_REPLY;
   }
 
+  const nextStuck = stepCorrect ? 0 : demoStep ? 0 : prevStuck + 1;
   const nextHistory = [
     ...prevHistory,
     { role: 'user', text: message },
@@ -170,7 +199,7 @@ export default createHandler(async (request) => {
   ].slice(-MAX_HISTORY_TURNS);
 
   await updateDoc('drafts', draftId, {
-    tutorStuckCount: demoStep ? 0 : nextStuck,
+    tutorStuckCount: nextStuck,
     tutorHistory: nextHistory,
   });
 
