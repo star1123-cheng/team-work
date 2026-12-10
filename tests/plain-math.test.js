@@ -26,6 +26,18 @@ test('toPlainMath：帶分數、算式分子與巢狀分數', () => {
   assert.equal(toPlainMath('$\\frac{\\frac{1}{2}}{3}$'), '(1/2)/3');
 });
 
+test('toPlainMath：分子分母頭尾是括號但不是同一組時，外面要再加括號', () => {
+  // 呂○蓁審查 #49 時發現：以前會轉成 (1+2)+(3+4)/5，意思變成只有 (3+4) 除以 5
+  assert.equal(toPlainMath('$\\frac{(1+2)+(3+4)}{5}$'), '((1+2)+(3+4))/5');
+  assert.equal(toPlainMath('$\\frac{5}{(1+2)(3+4)}$'), '5/((1+2)(3+4))');
+  assert.equal(toPlainMath('$\\frac{(1+2)\\times(3+4)}{7}$'), '((1+2)×(3+4))/7');
+  // 本來就被同一組括號包住：不重複加
+  assert.equal(toPlainMath('$\\frac{(1+2)}{3}$'), '(1+2)/3');
+  assert.equal(toPlainMath('$\\frac{((1+2)+3)}{4}$'), '((1+2)+3)/4');
+  // 括號不成對：當成算式加括號
+  assert.equal(toPlainMath('$\\frac{(1+2))+(3}{4}$'), '((1+2))+(3)/4');
+});
+
 test('toPlainMath：運算符號、單位與度數', () => {
   assert.equal(toPlainMath('$\\frac{3}{4} \\div 3 = \\frac{3}{4} \\times \\frac{1}{3}$'), '3/4 ÷ 3 = 3/4 × 1/3');
   assert.equal(toPlainMath('$3\\times4$'), '3×4');

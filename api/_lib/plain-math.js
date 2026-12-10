@@ -84,6 +84,22 @@ function convertMath(text, inBlock) {
 
 /** 分子或分母是算式（例如 3+1）時加括號，避免 3+1/5 被看成 3 + 1/5 */
 function wrapIfNeeded(part) {
-  if (/^-?[\d.]+$/.test(part) || /^\(.*\)$/.test(part)) return part;
+  if (/^-?[\d.]+$/.test(part) || isWrappedInParens(part)) return part;
   return `(${part})`;
+}
+
+/**
+ * 整段是不是被「同一組」括號包住。
+ * (1+2)、((1+2)+3) 是；(1+2)+(3+4) 頭尾雖然是括號，但不是同一組，所以不是。
+ */
+function isWrappedInParens(part) {
+  if (!part.startsWith('(') || !part.endsWith(')')) return false;
+  let depth = 0;
+  for (let i = 0; i < part.length; i += 1) {
+    if (part[i] === '(') depth += 1;
+    else if (part[i] === ')') depth -= 1;
+    // 還沒到最後一個字，最外層的括號就關上了（或右括號比左括號多）
+    if (depth <= 0 && i < part.length - 1) return false;
+  }
+  return depth === 0;
 }
