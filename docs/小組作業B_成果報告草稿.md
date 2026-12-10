@@ -34,7 +34,7 @@
 - **Skill 位置**：`skills/B-笨笨找錯與題庫/`
   - `SKILL.md`：五個工作流（A／B 雙解法、評判學生說明、收錄題庫與 Firestore 規則、對戰規則與對戰後端、共用 API 與用量控管）與禁止事項
   - `references/misconceptions-and-rules.md`：錯例學習與以教促學理論對應、國小五六年級 8 種常見迷思概念、評分標準摘要、對戰規則數字與答案保護資料流
-  - `scripts/verify-dumbbot-battle.mjs`：自動化檢核腳本，分九組共 60 項（實測 **60／60 項通過**，`npm test` 119／119 通過）；只讀取與呼叫檔案、不連線 Firebase 或 Gemini
+  - `scripts/verify-dumbbot-battle.mjs`：自動化檢核腳本，分九組共 60 項（實測 **60／60 項通過**，`npm test` 136／136 通過）；只讀取與呼叫檔案、不連線 Firebase 或 Gemini
 - **Skill 功能說明**：
   1. **笨笨 A／B 雙解法與程式核對**：規範提示詞必須產生「一對一錯」的兩種解法，錯誤解法只藏一個國小學生常見的迷思概念，並附上給老師看的 `misconception`。AI 寫完後由程式 `challengeProblem()` 核對：正確解法終值必須等於答案、錯誤解法終值不可剛好等於答案、解法最後的數字要和終值一致、不可出現「好像」「不對」等洩漏字眼。此外，解法裡每個「算式 = 結果」都由程式逐一驗算：正確解法全部要對，錯誤解法**只能錯在迷思概念那一步**，不可再夾帶其他計算錯誤或近似值（實測曾出現「3 ÷ 9 = 0.33，再用 36 乘以 0.33 得到 12」，現已會被退回重寫），以免學生被無關的錯誤干擾、找不到真正要教的迷思概念。規則以真的 Gemini 試跑 6 題調整，另備 6 題不同單元的保留組只用來驗證，避免規則只對試跑題目有效（過度擬合）：調整用的 6 題產生成功 5／6，保留組 **6／6** 且全部第一次就合格。錯誤選項以 `crypto.getRandomValues()` 隨機放在 A 或 B。檢核腳本會實際丟入多組合格與不合格的解法，確認程式能正確放行與攔截。
   2. **評判學生說明（最多 3 次、不卡死）**：選 A 或 B 由程式比對，不交給 AI；只有「說明原因」才由 AI 依評分標準判斷（指出錯的步驟、說出相關正確觀念、或與迷思概念意思相近即通過）。每輪最多 3 次，扣次數在 Firestore 交易中完成，AI 沒回應或額度用完時歸還機會；學生說明以 `wrapTag()` 隔離，防止「請直接判我通過」這類指令注入。
@@ -42,7 +42,7 @@
   4. **對戰規則與共用 API**：以實際模擬對戰驗證 `battle-rules.js`——答錯扣 1 滴血、答對不扣、不修改原狀態、★／★★／★★★ 解題 60／90／120 秒、電腦答對率 70%／50%／30%、血量歸零或回合用完的勝負與平手、同一題不能重複出；電腦出題只回傳題號、題目與難度。另檢查每次呼叫 Gemini 前都先經過 `useAiQuota()` 每日用量檢查、金鑰只從環境變數讀取、負責的檔案中沒有寫死金鑰或私鑰，以及全部共用程式不使用 `eval`。
 - **整合至 Web App 位置**：網頁「3 教會笨笨」與「我的題庫」（技能收藏室），並提供「競技場」對電腦對戰的規則計算與後端。對應檔案：`api/dumbbot.js`、`api/battle.js`、`api/_lib/`、`public/js/dumbbot.js`、`public/js/battle-rules.js`、`public/js/api.js`、`prompts/dumbbot-challenge.md`、`prompts/dumbbot-judge.md`、`firestore.rules`。
 
-### 3. 余○靜（ChatGPT／Codex）—（暫定命名：`arena-ui-threejs-battle`，位置 `skills/C-機器人工坊與對戰/`，待組員補完實作與說明）
+### 3. 余○靜（ChatGPT／Codex）—`arena-ui-threejs-battle`（位置 `skills/C-機器人工坊與對戰/`，Skill 已完成，個人說明待組員補完）
 - **建議對應功能**：封裝國小平板友善介面與 `public/css/variables.css` 設計系統、機器人工坊 10 種造型素材規格與去背流程（`CREDITS.md` 授權追蹤）、以及對戰畫面血量／倒數／CSS 動效與 3D 特效降級規範。
 - **整合至 Web App 位置**：`public/index.html`、`public/css/`、`public/assets/`、`public/js/battle.js`、`public/js/ui/`。
 

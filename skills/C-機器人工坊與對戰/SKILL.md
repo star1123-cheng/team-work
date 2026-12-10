@@ -12,7 +12,7 @@ description: >-
 
 用於維護玩家看見及操作的畫面，以及串接既有學習流程和對戰結果。掃描辨識、蘇格拉底引導、電腦示範題庫品質交由掃描與引導組員的 Skill。笨笨評判、帳號與題庫權限、對戰裁決交由後端與規則負責人。
 
-依 [AGENTS.md](../../../AGENTS.md)、[CLAUDE.md](../../../CLAUDE.md) 與 [合作分工表](../../../docs/合作分工表.md) 工作。畫面範圍是 `public/index.html`、`public/css/`、`public/assets/`、`public/vendor/`、`public/js/battle.js`、`public/js/ui/`。後端請求透過既有 `api.js`，勝負及傷害依 `battle-rules.js`。API、Firebase 規則、AI 提示詞及裁決契約由負責人維護。共用文件修改前先告知組員。
+依 [AGENTS.md](../../AGENTS.md)、[CLAUDE.md](../../CLAUDE.md) 與 [合作分工表](../../docs/合作分工表.md) 工作。畫面範圍是 `public/index.html`、`public/css/`、`public/assets/`、`public/vendor/`、`public/js/battle.js`、`public/js/ui/`。後端請求透過既有 `api.js`，勝負及傷害依 `battle-rules.js`。API、Firebase 規則、AI 提示詞及裁決契約由負責人維護。共用文件修改前先告知組員。
 
 ## 標準工作流
 
@@ -45,8 +45,8 @@ description: >-
 使用 Node.js 24，在專案根目錄執行：
 
 ```powershell
-node .agents/skills/arena-ui-threejs-battle/scripts/verify-arena-ui.mjs
-node .agents/skills/arena-ui-threejs-battle/scripts/verify-arena-ui.mjs --require-modern
+node skills/C-機器人工坊與對戰/scripts/verify-arena-ui.mjs
+node skills/C-機器人工坊與對戰/scripts/verify-arena-ui.mjs --require-modern
 ```
 
 預設要求現行技能系統完整，`--require-modern` 等同預設。只在驗收歷史快照時使用 `--allow-legacy`；偵測到任何新版訊號時仍要求新版完整。必要檢核失敗時以 exit code 1 結束。將 PASS、FAIL、SKIP、MANUAL 分開回報，另行執行專案測試與瀏覽器驗收。

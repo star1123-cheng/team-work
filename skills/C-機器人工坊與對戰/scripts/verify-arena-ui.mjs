@@ -1,11 +1,23 @@
 import assert from 'node:assert/strict';
 import { createHash } from 'node:crypto';
 import { existsSync, readFileSync } from 'node:fs';
-import { basename, dirname, resolve, relative, sep } from 'node:path';
+import { dirname, resolve, relative, sep } from 'node:path';
 import { fileURLToPath, pathToFileURL } from 'node:url';
 
 const skill = fileURLToPath(new URL('../', import.meta.url));
-const root = fileURLToPath(new URL('../../../../', import.meta.url));
+// Skill 名稱（資料夾名稱是 C-機器人工坊與對戰，打包成 zip 時才用這個名稱當資料夾）
+const SKILL_NAME = 'arena-ui-threejs-battle';
+// 往上找到有 package.json 的資料夾當專案根目錄，Skill 資料夾搬到哪裡都能執行
+function findRoot(start) {
+  let dir = resolve(start);
+  while (!existsSync(resolve(dir, 'package.json'))) {
+    const parent = dirname(dir);
+    if (parent === dir) throw new Error('找不到專案根目錄（package.json），請在專案資料夾裡執行');
+    dir = parent;
+  }
+  return dir + sep;
+}
+const root = findRoot(skill);
 const args = process.argv.slice(2);
 if (args.length && (args.length !== 1 || !['--require-modern', '--allow-legacy'].includes(args[0]))) {
   console.error('用法：node verify-arena-ui.mjs [--require-modern | --allow-legacy]');
@@ -69,7 +81,7 @@ await check('YAML frontmatter、描述、名稱', () => {
   const md = readFileSync(resolve(skill, 'SKILL.md'), 'utf8').replaceAll('\r\n', '\n');
   const found = md.match(/^---\nname: ([a-z0-9]+(?:-[a-z0-9]+)*)\ndescription: >-\n((?:  [^\n]+\n)+)---\n/);
   assert(found, '預期 name 及折疊區塊 description 的 YAML frontmatter');
-  assert.equal(found[1], basename(skill));
+  assert.equal(found[1], SKILL_NAME);
   assert(found[1].length < 64 && found[2].trim(), '名稱或描述無效');
 });
 await check('相對連結可讀', () => {
