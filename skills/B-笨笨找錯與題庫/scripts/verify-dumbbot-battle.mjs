@@ -92,6 +92,8 @@ record('提示詞', 'dumbbot-challenge.md 規定不可暗示哪個是錯的、�
   /不可以在錯誤解法裡暗示/.test(challengePrompt) && /長度和語氣要差不多/.test(challengePrompt));
 record('提示詞', 'dumbbot-challenge.md 禁用 LaTeX／Markdown，最後一句寫答案供程式核對',
   /LaTeX/.test(challengePrompt) && /最後一個數字核對答案/.test(challengePrompt));
+record('提示詞', 'dumbbot-challenge.md 要求每步寫成「算式 = 結果」、迷思以外每一步都要算對、不用近似值',
+  /每一步計算都寫成「算式 = 結果」/.test(challengePrompt) && /其他每一步都要算對/.test(challengePrompt) && /近似值/.test(challengePrompt));
 record('提示詞', 'dumbbot-challenge.md 輸出 5 個 JSON 欄位（含 misconception）',
   ['correctSolution', 'correctFinalAnswer', 'wrongSolution', 'wrongFinalAnswer', 'misconception']
     .every((field) => challengePrompt.includes(`\`${field}\``)));
@@ -133,6 +135,25 @@ await check('笨笨後端', '解法裡出現「好像」「不對」等洩漏字
   dumbbot.challengeProblem({ ...goodChallenge, wrongSolution: `${goodChallenge.wrongSolution}，好像怪怪的` }, '1/4') !== null);
 await check('笨笨後端', '解法文字最後的數字和終值對不起來時會被擋下', () =>
   dumbbot.challengeProblem({ ...goodChallenge, correctSolution: '3/4 ÷ 3，每人分到 1/3 公升' }, '1/4') !== null);
+await check('笨笨後端', '錯誤解法除了迷思概念又多算錯一步（例如用近似值 0.33）時會被擋下', () => {
+  const cookies = {
+    correctSolution: '12 × 3 = 36，36 ÷ 9 = 4，每位同學分到 4 片',
+    correctFinalAnswer: '4',
+    wrongSolution: '12 × 3 = 36，先算 3 ÷ 9 = 0.33，再算 36 × 0.33 = 12，每位同學分到 12 片',
+    wrongFinalAnswer: '12',
+    misconception: '先算後面的除法',
+  };
+  const fixed = { ...cookies, wrongSolution: '先算 3 ÷ 9 = 1/3，再算 12 × 1/3 = 4，4 × 3 = 12，每位同學分到 12 片' };
+  return (dumbbot.challengeProblem(cookies, '4') !== null && dumbbot.challengeProblem(fixed, '4') === null)
+    || '近似值的錯誤解法沒被擋下，或算式一致的錯誤解法被誤擋';
+});
+await check('笨笨後端', '解法只用文字描述、最後一個算式和終值對不起來時會被擋下', () =>
+  dumbbot.challengeProblem({ ...goodChallenge, wrongSolution: '分子 3 ÷ 3 等於 1，分母不變，每人分到 3/4 公升', wrongFinalAnswer: '3/4' }, '1/4') !== null);
+await check('笨笨後端', '有餘數的除法、百分率也能由程式驗算', () => {
+  const ok = dumbbot.solutionMath('967 ÷ 30 = 32 餘 7，800 × 20% = 160');
+  const bad = dumbbot.solutionMath('967 ÷ 30 = 31 餘 37');
+  return (ok.equations === 2 && ok.wrongSteps === 0 && bad.wrongSteps === 1) || `ok=${JSON.stringify(ok)}`;
+});
 await check('笨笨後端', 'AI 寫的 LaTeX 會先轉成純文字再核對（plainChallenge）', () => {
   const plain = dumbbot.plainChallenge({ ...goodChallenge, correctFinalAnswer: '$\\frac{1}{4}$' });
   return plain.correctFinalAnswer.trim() === '1/4' || `轉換結果：${plain.correctFinalAnswer}`;

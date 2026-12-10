@@ -62,7 +62,9 @@ flowchart LR
 
 ## 目前進度
 - [x] skill 定義（`SKILL.md`、`references/`）
-- [x] 自動化檢核腳本：55／55 項通過；`npm test` 117／117 通過
+- [x] 自動化檢核腳本：59／59 項通過；`npm test` 118／118 通過
+- [x] 解法中的每個算式由程式驗算，錯誤解法只能錯在迷思概念那一步（不再出現「3 ÷ 9 = 0.33」這類多餘的錯）
+- [ ] 用真的 Gemini 重新試跑（`node scripts/dumbbot-trial.mjs`），確認新規則下重寫次數不會太多
 - [x] 笨笨挑戰、收錄題庫、我的題庫串接網頁
 - [x] 對戰規則與對電腦對戰後端
 - [x] Firestore 安全規則已發布、網頁部署：https://teachbot-arena.vercel.app

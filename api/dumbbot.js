@@ -24,7 +24,7 @@ import { createHandler, readJson, json, HttpError } from './_lib/http.js';
 import { verifyUser, getDoc, runTransaction, SERVER_TIME } from './_lib/firebase.js';
 import { generate, loadPrompt, wrapTag } from './_lib/gemini.js';
 import { useAiQuota, LIMITED_RESPONSE } from './_lib/usage.js';
-import { parseAnswer, rationalEquals, normalizeText } from './_lib/answer.js';
+import { parseAnswer, rationalEquals, normalizeText, evaluateExpression } from './_lib/answer.js';
 import { toPlainMath } from './_lib/plain-math.js';
 
 /** 每一輪挑戰最多可以說明幾次（README：最多三次） */
@@ -32,8 +32,9 @@ export const MAX_ATTEMPTS = 3;
 
 const MAX_EXPLANATION_LENGTH = 300;
 const MAX_FEEDBACK_LENGTH = 200;
-// AI 產生的解法沒通過程式檢查時，最多重試幾次（同一次挑戰只算 1 次 AI 次數）
-const CHALLENGE_TRIES = 2;
+// AI 產生的解法沒通過程式檢查時，最多試幾次（同一次挑戰只算 1 次 AI 次數）。
+// 解法裡的每個算式都要由程式驗算，AI 比較常需要重寫，所以給 3 次機會。
+const CHALLENGE_TRIES = 3;
 
 const CHALLENGE_SCHEMA = {
   type: 'object',
@@ -179,6 +180,12 @@ export function isGoodChallenge(result, answer) {
  *   1. 正確解法的終值要等於草稿的答案；錯誤解法的終值要看得懂，而且不等於答案。
  *   2. 解法文字最後寫出的數字要等於它的終值，避免畫面上的解法和終值對不起來
  *      （例如終值填 1/4，解法文字卻寫「每人分到 1/3 公升」）。
+ *   3. 解法裡的每個「算式 = 結果」都由程式驗算（solutionMath）：
+ *      正確解法的算式全部要對；錯誤解法最多只能錯一步（就是迷思概念那一步），
+ *      而且兩種解法最後一個算式的結果都要等於各自的終值。
+ *      避免錯誤解法除了迷思概念以外還有別的計算錯誤或近似值
+ *      （例如「3 ÷ 9 = 0.33，再用 36 乘以 0.33，得到 12」：0.33 是近似值，36 × 0.33 也不等於 12），
+ *      學生會被那些錯誤搞混，找不到真正要教的迷思概念。
  */
 export function challengeProblem(result, answer) {
   const texts = [result?.correctSolution, result?.wrongSolution, result?.misconception];
@@ -202,7 +209,107 @@ export function challengeProblem(result, answer) {
 
   if (!endsWithValue(result.correctSolution, correctFinal)) return '正確解法最後寫的數字和答案不一致';
   if (!endsWithValue(result.wrongSolution, wrongFinal)) return '錯誤解法最後寫的數字和答案不一致';
+
+  // 題目本身要求概數時（正確解法也用了 ≈、四捨五入），近似值是合理的；否則錯誤解法不能用近似值
+  if (APPROXIMATE.test(result.wrongSolution) && !APPROXIMATE.test(result.correctSolution)) {
+    return '錯誤解法不能用近似值或「大約」，每一步都要算出準確的數（除不盡時改用分數）';
+  }
+  const right = solutionMath(result.correctSolution);
+  const wrong = solutionMath(result.wrongSolution);
+  if (right.unreadable > 0 || wrong.unreadable > 0) {
+    return '有算式看不懂：算式中間不要夾單位或文字，要寫成「12 × 3 = 36」這樣';
+  }
+  if (right.equations === 0 || wrong.equations === 0) return '兩種解法都要把每一步計算寫成「算式 = 結果」';
+  if (right.wrongSteps > 0) return '正確解法裡有算式算錯了';
+  if (wrong.wrongSteps > 1) return '錯誤解法只能錯在迷思概念那一步，其他每個算式都要算對';
+  if (!right.results.some((v) => rationalEquals(v, correctFinal))) return '正確解法最後一個算式的結果要等於答案';
+  if (!wrong.results.some((v) => rationalEquals(v, wrongFinal))) return '錯誤解法最後一個算式的結果要等於它算出的答案';
   return null;
+}
+
+// 近似值的寫法：錯誤解法用近似值時，除了迷思概念之外又多了一個錯誤
+const APPROXIMATE = /≈|≒|約等於|大約|四捨五入/;
+
+// 解法文字裡的算式，依出現順序找出兩種：
+//   有餘數的除法「967 ÷ 30 = 32 餘 7」（也接受「32 ... 7」「32……7」）
+//   一般算式「算式 = 結果」：由數字、運算符號、括號、百分比與空格組成，中間至少有一個等號
+const MATH_IN_TEXT = new RegExp(
+  [
+    String.raw`(?<dividend>\d+)\s*÷\s*(?<divisor>\d+)\s*=\s*(?<quotient>\d+)\s*(?:餘數?是?|\.{2,}|…+)\s*(?<remainder>\d+)`,
+    String.raw`(?<equation>[\d.\/()+\-×÷%= ]*=[\d.\/()+\-×÷%= ]*)`,
+  ].join('|'),
+  'g',
+);
+
+/**
+ * 找出解法文字裡的算式並由程式驗算（不使用 eval，交給 answer.js 的 evaluateExpression）。
+ * 回傳：
+ *   equations   看得懂的算式有幾個
+ *   unreadable  看不懂的算式有幾個（例如「36 片 ÷ 9 = 4」中間夾了單位）
+ *   wrongSteps  有幾個等號兩邊不相等（「3/4 ÷ 3 = 3/4 × 3 = 9/4」算 1 個）
+ *   results     最後一個算式的結果（有餘數的除法是 [商, 餘數]；沒有算式時是空陣列）
+ */
+export function solutionMath(solution) {
+  const text = normalizeText(
+    String(solution ?? '')
+      .replace(/。/g, '，') // normalizeText 會把「。」當成小數點
+      .replace(/[\r\n]+/g, '，') // 換行會被 normalizeText 變成空格，把上下兩行的算式黏在一起
+      .replace(/(\d),(?=\d{3}(?!\d))/g, '$1') // 千分位逗號：1,085 → 1085
+      .replace(/等於|＝/g, '=')
+      .replace(/乘以/g, '×')
+      .replace(/除以/g, '÷')
+      .replace(/加上/g, '+')
+      .replace(/減去/g, '-'),
+  );
+
+  let equations = 0;
+  let unreadable = 0;
+  let wrongSteps = 0;
+  let results = [];
+  for (const { groups } of text.matchAll(MATH_IN_TEXT)) {
+    if (groups.remainder !== undefined) {
+      // 有餘數的除法：被除數 = 除數 × 商 + 餘數，而且餘數要比除數小
+      const [dividend, divisor, quotient, remainder] = [groups.dividend, groups.divisor, groups.quotient, groups.remainder].map(BigInt);
+      equations += 1;
+      if (divisor === 0n || remainder >= divisor || dividend !== divisor * quotient + remainder) wrongSteps += 1;
+      results = [parseAnswer(groups.quotient), parseAnswer(groups.remainder)];
+      continue;
+    }
+    const parts = groups.equation.split('=').map((part) => part.trim());
+    // 「答案 = 4」這類等號左邊沒有算式的寫法，不是要驗算的算式
+    if (!parts[0]) continue;
+    const values = parts.map(evaluatePart);
+    if (values.some((value) => value === null)) {
+      unreadable += 1;
+      continue;
+    }
+    equations += 1;
+    for (let i = 1; i < values.length; i += 1) {
+      if (!rationalEquals(values[i - 1], values[i])) wrongSteps += 1;
+    }
+    results = [values.at(-1)];
+  }
+  return { equations, unreadable, wrongSteps, results };
+}
+
+/** 算出等號一邊的值；看不懂回傳 null */
+function evaluatePart(part) {
+  let expr = part.replace(/^\d+[.)、]\s+/, ''); // 步驟編號「1. 」
+  // 算式被文字的括號切開時（「（12 × 3 = 36）」），去掉多出來、沒有成對的括號
+  for (;;) {
+    const open = (expr.match(/\(/g) ?? []).length;
+    const close = (expr.match(/\)/g) ?? []).length;
+    if (open > close && expr.startsWith('(')) expr = expr.slice(1).trim();
+    else if (close > open && expr.endsWith(')')) expr = expr.slice(0, -1).trim();
+    else break;
+  }
+  expr = expr.replace(/(\d+(?:\.\d+)?)%/g, '($1/100)'); // 20% → (20/100)
+  if (!expr) return null;
+  try {
+    return evaluateExpression(expr);
+  } catch {
+    return null;
+  }
 }
 
 // 解法文字裡的數字：帶分數 1 1/2、分數 3/4、小數 0.25 或 .5、整數 12（依序比對，先比長的寫法）。

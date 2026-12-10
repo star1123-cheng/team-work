@@ -170,12 +170,62 @@ test('挑戰：AI 的正確解法答案不對時重試；一直不對就回報�
   assert.equal((await call({ action: 'challenge', draftId: 'd1' })).status, 200);
   assert.equal(geminiCalls, 2);
 
+  // 最多試 3 次，3 次都不合格就回報錯誤
   await fb.setDoc('drafts', 'd1', DRAFT);
+  geminiCalls = 0;
   geminiReplies.push(
     { ...GOOD_CHALLENGE, wrongFinalAnswer: '0.25' },
     { ...GOOD_CHALLENGE, wrongSolution: GOOD_CHALLENGE.correctSolution },
+    { ...GOOD_CHALLENGE, correctFinalAnswer: '1/3' },
   );
   assert.equal((await call({ action: 'challenge', draftId: 'd1' })).status, 502);
+  assert.equal(geminiCalls, 3);
+});
+
+test('挑戰：解法裡的每個算式都由程式驗算，錯誤解法只能錯在迷思概念那一步', async () => {
+  const { challengeProblem, solutionMath } = await import('../api/dumbbot.js');
+  const check = (patch, answer = '1/4') => challengeProblem({ ...GOOD_CHALLENGE, ...patch }, answer);
+
+  // 2026-12-10 簡報截圖：錯誤解法除了「先算後面的除法」，又用了近似值 0.33，36 × 0.33 也不等於 12
+  const cookies = {
+    correctSolution: '先算出 3 盒餅乾總共有 12 × 3 = 36 片，再將 36 片平分給 9 位同學，算出 36 ÷ 9 = 4，所以每位同學可以分到 4 片餅乾。',
+    correctFinalAnswer: '4',
+    wrongSolution: '先算出 3 盒餅乾總共有 12 × 3 = 36 片，接著遇到除法時先算後面的 3 ÷ 9 = 0.33，最後用 36 乘以 0.33，所以每位同學可以分到 12 片餅乾。',
+    wrongFinalAnswer: '12',
+    misconception: '沒有由左往右算，先算後面的除法',
+  };
+  assert.notEqual(challengeProblem(cookies, '4'), null);
+  assert.match(challengeProblem({ ...cookies, wrongSolution: '先算 3 ÷ 9 = 0.33，再算 36 × 0.33 = 12，每位同學分到 12 片。' }, '4'), /只能錯在迷思概念/);
+  // 同一個迷思概念、其他算式都算對：可以採用
+  assert.equal(challengeProblem({ ...cookies, wrongSolution: '先算 3 ÷ 9 = 1/3，再算 12 × 1/3 = 4，最後 4 × 3 = 12，每位同學分到 12 片。' }, '4'), null);
+
+  // 只用文字描述計算（2026-12-07 用真的 Gemini 試跑時遇到：分子 3 ÷ 3 等於 1，最後卻寫 3/4）
+  assert.match(
+    check({ wrongSolution: '計算分子 3 ÷ 3 等於 1，分母保持 4，所以每人分到 3/4 公升。', wrongFinalAnswer: '3/4' }),
+    /最後一個算式/,
+  );
+  // 沒有任何算式、正確解法算式算錯、算式中間夾單位
+  assert.match(check({ wrongSolution: '分子乘 3、分母不變，每人分到 9/4 公升。' }), /算式 = 結果/);
+  assert.equal(check({ correctSolution: '3/4 ÷ 3 = 3/4 × 1/3 = 1/3 × 3/4 = 1/5 + 1/20 = 1/4，每人 1/4 公升。' }), null);
+  assert.match(check({ correctSolution: '3/4 ÷ 3 = 3/4 × 3 = 1/4，每人分到 1/4 公升。' }), /正確解法裡有算式算錯/);
+  assert.match(check({ correctSolution: '3/4 公升 ÷ 3 = 1/4 公升，每人分到 1/4 公升。' }), /看不懂/);
+  // 錯誤解法用近似值不行；題目本身要概數時（正確解法也用 ≈）可以
+  assert.match(check({ wrongSolution: '3/4 ÷ 3 = 3/4 × 3 = 9/4，大約是 9/4 公升。' }), /近似值/);
+
+  // 看得懂的寫法：有餘數的除法、百分率、千分位、括號裡的算式、換行的步驟、全形符號
+  const math = (text) => solutionMath(text);
+  assert.deepEqual(
+    [math('967 ÷ 30 = 32 餘 7，剩下 7 尾。'), math('967 ÷ 30 = 31 餘 37')].map(({ equations, wrongSteps }) => [equations, wrongSteps]),
+    [[1, 0], [1, 1]],
+  );
+  assert.equal(math('800 × 20% = 160，便宜 160 元。').wrongSteps, 0);
+  assert.equal(math('1,085 ÷ 7 = 155，一天 155 元。').wrongSteps, 0);
+  assert.equal(math('總共有（12 × 3 = 36）片，36 ÷ 9 = 4').equations, 2);
+  assert.equal(math('1. 12 × 3 = 36\n2. 36 ÷ 9 = 4').equations, 2);
+  assert.deepEqual(
+    [math('２０－４×３＝８'), math('２０－４×３＝４８')].map(({ equations, wrongSteps }) => [equations, wrongSteps]),
+    [[1, 0], [1, 1]],
+  );
 });
 
 test('挑戰：錯誤解法剛好算出正確答案時，重試會告訴 AI 原因', async () => {

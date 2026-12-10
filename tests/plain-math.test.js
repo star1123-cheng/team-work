@@ -62,10 +62,10 @@ test('plainChallenge：笨笨的解法用 LaTeX 寫時，轉成純文字後能�
   const { plainChallenge, challengeProblem } = await import('../api/dumbbot.js');
   const latex = {
     correctSolution: '$\\frac{3}{4} \\div 3 = \\frac{3}{4} \\times \\frac{1}{3} = \\frac{1}{4}$，每人分到 $\\frac{1}{4}$ 公升。',
-    wrongSolution: '$\\frac{3}{4} \\div 3$，分母乘以 3 變成 $\\frac{3}{12}$，再約分成 $\\frac{1}{3}$ 公升。',
-    misconception: '除以整數時，以為要約分成分子是 1',
+    wrongSolution: '$\\frac{3}{4} \\div 3 = \\frac{3}{4} \\times 3 = \\frac{9}{4}$，每人分到 $\\frac{9}{4}$ 公升。',
+    misconception: '把除以整數當成乘以那個整數',
     correctFinalAnswer: '\\frac{1}{4}',
-    wrongFinalAnswer: '$\\frac{1}{3}$',
+    wrongFinalAnswer: '$\\frac{9}{4}$',
   };
   // 沒轉換：終值看不懂，會被退回重寫
   assert.notEqual(challengeProblem(latex, '1/4'), null);
