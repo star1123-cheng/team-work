@@ -5,6 +5,7 @@ import assert from 'node:assert/strict';
 
 let fb;
 let tutorHandler;
+let isHelpRequest;
 let isStudentAnswerCorrect;
 let containsLeakedAnswer;
 let SAFE_HINT_REPLY;
@@ -20,6 +21,7 @@ before(async () => {
   fb = await import('../api/_lib/firebase.js');
   const mod = await import('../api/tutor.js');
   tutorHandler = mod.default;
+  isHelpRequest = mod.isHelpRequest;
   isStudentAnswerCorrect = mod.isStudentAnswerCorrect;
   containsLeakedAnswer = mod.containsLeakedAnswer;
   SAFE_HINT_REPLY = mod.SAFE_HINT_REPLY;
@@ -242,4 +244,64 @@ test('超過每日 AI 次數上限時直接回傳 { limited: true } 且不呼叫
   assert.equal(second.status, 200);
   assert.deepEqual(await second.json(), { limited: true });
   assert.equal(calls.length, 1);
+});
+
+test('isHelpRequest：純求助才回傳 true，訊息含數字時交給 AI 判斷中間步驟', async () => {
+  assert.equal(isHelpRequest('我不會'), true);
+  assert.equal(isHelpRequest('我不會，請給我提示'), true);
+  assert.equal(isHelpRequest('看不懂怎麼算'), true);
+
+  assert.equal(isHelpRequest('我不知道對不對，是 5 嗎？'), false);
+  assert.equal(isHelpRequest('幫我看看 5 對不對'), false);
+  assert.equal(isHelpRequest('不確定 ３／４ 對不對'), false);
+
+  const draftId = await seedDraft({
+    text: '哥哥一星期的餐費預算是 1085 元，如果每天花的餐費一樣多，一天可以花幾元？',
+    grade: 4,
+    unit: '除法',
+    difficulty: 1,
+    answer: '155',
+    expression: '1085 ÷ 7',
+    tutorStuckCount: 2,
+  });
+
+  const calls = mockGeminiReplies([
+    { stepCorrect: true, reply: '答對了，就是 5！接下來把算出的百位、十位、個位合起來送出答案吧！' },
+  ]);
+
+  const res = await tutorHandler.fetch(makeRequest({ draftId, message: '我不知道對不對，是 5 嗎？' }));
+  assert.equal(res.status, 200);
+  const data = await res.json();
+  assert.equal(data.solved, false);
+  assert.ok(data.reply.includes('答對了，就是 5'));
+  assert.equal(calls[0].payload.contents.at(-1).parts[0].text.includes('示範一步模式：開啟'), false);
+  assert.equal((await fb.getDoc('drafts', draftId)).tutorStuckCount, 0);
+});
+
+test('AI 回覆含 LaTeX 時先轉成純文字，且能攔截以 LaTeX 寫出的洩漏答案', async () => {
+  const draftId = await seedDraft();
+  mockGeminiReplies([
+    '把 $\\frac{3}{4} \\div 3$ 換成**乘法**時，3 要變成哪個分數呢？',
+    '算出來其實是 $\\frac{1}{4}$ 公升喔！',
+    '沒關係，最後會得到 $\\dfrac{2}{8}$ 公升啦！',
+  ]);
+
+  // 1. 正常引導含 LaTeX 與 Markdown 粗體 → 轉成純文字後回傳並寫入對話紀錄
+  const r1 = await (await tutorHandler.fetch(makeRequest({ draftId, message: '怎麼列算式？' }))).json();
+  assert.equal(r1.solved, false);
+  assert.equal(r1.reply, '把 3/4 ÷ 3 換成乘法時，3 要變成哪個分數呢？');
+
+  // 2. 用 LaTeX 寫出正解 $\frac{1}{4}$ → 轉成 1/4 後被 containsLeakedAnswer 攔截
+  const r2 = await (await tutorHandler.fetch(makeRequest({ draftId, message: '不會' }))).json();
+  assert.equal(r2.solved, false);
+  assert.equal(r2.reply, SAFE_HINT_REPLY);
+
+  // 3. 示範一步模式用 LaTeX 寫出等值分數 $\dfrac{2}{8}$ → 攔截改回示範一步安全引導語
+  const r3 = await (await tutorHandler.fetch(makeRequest({ draftId, message: '還是不會' }))).json();
+  assert.equal(r3.solved, false);
+  assert.equal(r3.reply, SAFE_DEMO_FALLBACK_REPLY);
+
+  const saved = await fb.getDoc('drafts', draftId);
+  assert.equal(saved.tutorHistory[1].text, '把 3/4 ÷ 3 換成乘法時，3 要變成哪個分數呢？');
+  assert.equal(saved.tutorHistory.some((t) => t.text.includes('\\frac') || t.text.includes('1/4') || t.text.includes('2/8')), false);
 });

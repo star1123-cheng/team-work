@@ -5,13 +5,14 @@
 //   - 學生答案對錯一律由 api/_lib/answer.js 程式比對，不交給 AI 判斷。
 //   - 每次呼叫 Gemini 前必須先經過 useAiQuota() 檢查每日用量。
 //   - 連續卡關 3 次時觸發「示範一步」，並重置卡關計數；絕不把最終答案送進 AI 提示詞或前端回應。
-//   - AI 回覆送回前端前，一律由程式檢查是否包含與正解相等的數值，若有則攔截改回安全引導語。
+//   - AI 回覆送回前端前，先用 toPlainMath() 將 LaTeX 轉成純文字，再由程式檢查是否包含與正解相等的數值，若有則攔截改回安全引導語。
 
 import { createHandler, readJson, json, HttpError } from './_lib/http.js';
 import { verifyUser, getDoc, updateDoc } from './_lib/firebase.js';
 import { generate, loadPrompt, wrapTag } from './_lib/gemini.js';
 import { compareAnswer, parseAnswer } from './_lib/answer.js';
 import { useAiQuota, LIMITED_RESPONSE } from './_lib/usage.js';
+import { toPlainMath } from './_lib/plain-math.js';
 
 const MAX_MESSAGE_LENGTH = 500;
 const MAX_HISTORY_TURNS = 12;
@@ -31,11 +32,16 @@ const TUTOR_SCHEMA = {
   required: ['stepCorrect', 'reply'],
 };
 
-// 學生明確表達不會、卡住或要求提示的常見語句
+// 學生明確表達不會、卡住或要求提示的常見語句（不含數字，避免把「我不知道對不對，是 5 嗎？」誤判為純求助）
 const HELP_REQUEST_PATTERN = /不會|不懂|不知道|看不懂|想不出|卡住|提示|教我|幫我|沒頭緒/;
+const HAS_DIGIT_PATTERN = /[\d０-９]/;
 
 export function isHelpRequest(message) {
-  return HELP_REQUEST_PATTERN.test(String(message ?? ''));
+  const text = String(message ?? '');
+  // 訊息含數字時（例如「我不知道對不對，是 5 嗎？」、「幫我看看 5 對不對」），
+  // 可能是學生正在嘗試作答中間步驟，改交給 AI 判斷 stepCorrect，不強制視為求助
+  if (HAS_DIGIT_PATTERN.test(text)) return false;
+  return HELP_REQUEST_PATTERN.test(text);
 }
 
 const LEADING_ANSWER_PREFIX = /^(?:答案(?:是|為)?|答[:：]?|我覺得(?:是|為)?|應該是|是|＝|=)\s*/;
@@ -184,9 +190,9 @@ export default createHandler(async (request) => {
   // 學生明確求助時一律視為未完成當前步驟，避免模型誤標 stepCorrect: true
   const stepCorrect = !askingHelp && rawResult?.stepCorrect === true;
   const demoStep = !stepCorrect && atDemoThreshold;
-  let reply = typeof rawResult?.reply === 'string' ? rawResult.reply.trim() : '';
+  let reply = typeof rawResult?.reply === 'string' ? toPlainMath(rawResult.reply).trim() : '';
 
-  // 3. 送回前端前由程式檢查有沒有洩漏答案；若洩漏則攔截改回安全引導語
+  // 3. 送回前端前先將 LaTeX 轉成純文字，再由程式檢查有沒有洩漏答案；若洩漏則攔截改回安全引導語
   if (!reply || containsLeakedAnswer(reply, draft.answer)) {
     reply = demoStep ? SAFE_DEMO_FALLBACK_REPLY : SAFE_HINT_REPLY;
   }
