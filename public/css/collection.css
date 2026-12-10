@@ -52,6 +52,11 @@
 .collection-inspector { display: none; }
 .collection-detail-placeholder, .collection-date { color: var(--muted); }
 .collection-detail-placeholder { margin-block-start: var(--space-3); }
+.collection-detail-close {
+  min-width: max(48px, var(--touch));
+  min-height: max(48px, var(--touch));
+  margin-block-start: var(--space-4);
+}
 .collection-inspector [data-collection-detail] {
   display: grid;
   gap: var(--space-4);

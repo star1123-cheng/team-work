@@ -248,10 +248,12 @@
           <div class="collection-status"></div>
           <div class="collection-grid" aria-label="已收集的技能"></div>
         </section>
-        <aside class="scene-panel collection-inspector" id="collection-inspector" tabindex="0" aria-labelledby="collection-inspector-title">
-          <h2 id="collection-inspector-title">技能詳情</h2>
+        <aside class="scene-panel collection-inspector" id="collection-inspector" aria-labelledby="collection-inspector-title">
+          <h2 id="collection-inspector-title" tabindex="-1">技能詳情</h2>
           <p class="collection-detail-placeholder">選一張技能卡，查看完整題目。</p>
           <div data-collection-detail></div>
+          <button class="button button-secondary collection-detail-close" type="button"
+            data-collection-detail-close aria-label="關閉技能詳情" hidden>關閉詳情</button>
         </aside>
       </div>
       <dialog class="game-card game-dialog skill-detail" id="collection-dialog" aria-labelledby="skill-detail-title">

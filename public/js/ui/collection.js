@@ -6,7 +6,12 @@ const collectionLimit = 50;
 const dateFormat = new Intl.DateTimeFormat('zh-TW', { dateStyle: 'medium' });
 
 function collectionDate(value) {
-  if (typeof value !== 'string' || !/^\d{4}-\d{2}-\d{2}/.test(value)) return null;
+  if (typeof value !== 'string') return null;
+  const date = value.match(/^\d{4}-\d{2}-\d{2}/)?.[0];
+  if (!date) return null;
+  // 單獨核對日曆日期，避免 2 月 30 日進位，也避免整個時間戳記的時區偏移干擾。
+  const calendarDay = new Date(date + 'T00:00:00Z');
+  if (!Number.isFinite(calendarDay.getTime()) || calendarDay.toISOString().slice(0, 10) !== date) return null;
   const timestamp = Date.parse(value);
   return Number.isFinite(timestamp) ? timestamp : null;
 }
@@ -29,6 +34,8 @@ export function createCollection(view, onRetry) {
   const result = find('.collection-results');
   const status = find('.collection-status');
   const inspector = find('.collection-inspector');
+  const detailHeading = inspector.querySelector('h2');
+  const closeInline = find('[data-collection-detail-close]');
   const inlineContent = find('[data-collection-detail]');
   const placeholder = find('.collection-detail-placeholder');
   const dialog = find('.skill-detail');
@@ -70,12 +77,35 @@ export function createCollection(view, onRetry) {
     inlineContent.replaceChildren();
     modalContent.replaceChildren();
     placeholder.hidden = false;
+    closeInline.hidden = true;
     delete inspector.dataset.difficulty;
     delete dialog.dataset.difficulty;
   }
 
-  function showDetail(entry, card) {
-    if (selectedCard === card) return;
+  function restoreFocus(card) {
+    if (view.hidden) return;
+    if (card && grid.contains(card)) card.focus();
+    else if (!sort.disabled) sort.focus();
+    else find('h1').focus();
+  }
+
+  function focusedDetailCard() {
+    const active = document.activeElement;
+    if (inspector.contains(active) || dialog.contains(active)) return selectedCard;
+    return grid.contains(active) ? active.closest('.skill-collectible') : null;
+  }
+
+  function dismissInlineDetail() {
+    const card = selectedCard;
+    clearDetail();
+    restoreFocus(card);
+  }
+
+  function showDetail(entry, card, keyboard) {
+    if (selectedCard === card) {
+      if (keyboard && desktop.matches) detailHeading.focus();
+      return;
+    }
     clearDetail();
     selectedCard = card;
     card.dataset.selected = 'true';
@@ -91,6 +121,8 @@ export function createCollection(view, onRetry) {
     }
     if (desktop.matches) {
       placeholder.hidden = true;
+      closeInline.hidden = false;
+      if (keyboard) detailHeading.focus();
       motion.play(card, 'select');
     } else {
       dialog.showModal();
@@ -98,7 +130,12 @@ export function createCollection(view, onRetry) {
     }
   }
 
-  function createEntry(question, index) {
+  function createEntry(row, index) {
+    const question = {
+      ...row,
+      grade: Number.isInteger(row.grade) ? row.grade : null,
+      difficulty: [1, 2, 3].includes(row.difficulty) ? row.difficulty : null,
+    };
     const entry = { question, index, key: classifySkillUnit(question.unit), date: collectionDate(question.createdAt) };
     const card = makeText('button', 'button skill-collectible', '');
     card.type = 'button';
@@ -106,7 +143,7 @@ export function createCollection(view, onRetry) {
     applySkillFrame(card, question.difficulty);
     card.setAttribute('aria-pressed', 'false');
     card.append(skillContents(question), makeText('span', 'skill-open', '查看完整題目 ›'));
-    card.addEventListener('click', () => showDetail(entry, card));
+    card.addEventListener('click', (event) => showDetail(entry, card, event.detail === 0));
     return { ...entry, card };
   }
 
@@ -118,7 +155,7 @@ export function createCollection(view, onRetry) {
     }
   }
 
-  function renderCards() {
+  function renderCards(focusCard = focusedDetailCard()) {
     clearDetail();
     const visible = entries.filter(({ key, question }) =>
       (category === 'all' || key === category) &&
@@ -136,6 +173,7 @@ export function createCollection(view, onRetry) {
       const emptyCategory = category !== 'all' && !entries.some(({ key }) => key === category);
       status.append(createNotice(emptyCategory ? '這個分類還沒有收錄技能。' : '沒有符合目前篩選條件的技能。試試其他星級吧！'));
     }
+    if (focusCard) restoreFocus(focusCard);
   }
 
   for (const button of filters) {
@@ -145,19 +183,32 @@ export function createCollection(view, onRetry) {
       renderCards();
     });
   }
-  sort.addEventListener('change', renderCards);
+  sort.addEventListener('change', () => renderCards());
+  closeInline.addEventListener('click', dismissInlineDetail);
+  view.addEventListener('keydown', (event) => {
+    if (event.key !== 'Escape' || event.defaultPrevented || view.hidden || !desktop.matches ||
+      !selectedCard || document.querySelector('dialog[open]')) return;
+    event.preventDefault();
+    dismissInlineDetail();
+  });
   dialog.addEventListener('close', () => { if (!dialog.open && !desktop.matches) clearDetail(); });
   desktop.addEventListener('change', () => {
+    const focusCard = focusedDetailCard() ??
+      (document.activeElement === document.body ? selectedCard : null);
     clearDetail();
     syncDetailControls();
+    if (focusCard) restoreFocus(focusCard);
   });
   syncFilters();
 
   return {
     render(data, state) {
+      const focusCard = focusedDetailCard();
       clearDetail();
       const ready = Array.isArray(data);
-      entries = ready ? data.slice(0, collectionLimit).map(createEntry) : [];
+      entries = ready ? data.filter((row) => row && typeof row === 'object' && !Array.isArray(row) &&
+        typeof row.text === 'string')
+        .slice(0, collectionLimit).map(createEntry) : [];
       const canFilter = entries.length > 0;
       for (const count of stats) {
         const key = count.dataset.count;
@@ -173,7 +224,7 @@ export function createCollection(view, onRetry) {
       for (const button of filters) button.disabled = !canFilter;
       if (canFilter) {
         syncDetailControls();
-        renderCards();
+        renderCards(focusCard);
         return;
       }
       grid.replaceChildren();
@@ -191,6 +242,7 @@ export function createCollection(view, onRetry) {
       } else {
         status.append(createNotice('收藏室還是空的。學會第一道題目，就能在這裡找到它！'));
       }
+      if (focusCard) restoreFocus(focusCard);
     },
     close() {
       clearDetail();
