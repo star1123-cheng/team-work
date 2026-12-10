@@ -183,12 +183,10 @@ export function isGoodChallenge(result, answer) {
  *      （例如終值填 1/4，解法文字卻寫「每人分到 1/3 公升」）。
  *   3. 解法裡的每個「算式 = 結果」都由程式驗算（solutionMath）：
  *      正確解法的算式全部要對；錯誤解法最多只能錯一步（就是迷思概念那一步），
- *      而且不能有「差一點點」的錯誤算式（近似值或粗心，例如 3 ÷ 9 = 0.33）。
- *      避免錯誤解法除了迷思概念以外還有別的計算錯誤，學生會被那些錯誤搞混，找不到真正要教的迷思概念。
- *      迷思概念造成的錯誤通常差很多（3/7 和 11/12、48 和 8、24 和 2.4），近似值和粗心只差一點點，
- *      所以用差距大小區分。
- *      不要求「最後一個算式的結果等於終值」：迷思概念常把分子、分母分開算再用文字組合
- *      （「分子 2 + 1 = 3，分母 3 + 4 = 7，所以是 3/7」），這樣寫是合理的（2026-12-10 真的 Gemini 試跑）。
+ *      而且不能用近似值（準確值四捨五入或捨去後寫出來的數，例如 3 ÷ 9 = 0.33，見 isApproximation）。
+ *      避免錯誤解法除了迷思概念以外還有別的錯誤，學生會被那些錯誤搞混，找不到真正要教的迷思概念。
+ *      不要求「最後一個算式的結果等於終值」：迷思概念常把分子和分母、整數和分數分開算，
+ *      再用文字組合成答案，這樣寫是合理的（2026-12-10 用真的 Gemini 試跑時發現被誤擋）。
  */
 export function challengeProblem(result, answer) {
   const texts = [result?.correctSolution, result?.wrongSolution, result?.misconception];
@@ -224,8 +222,8 @@ export function challengeProblem(result, answer) {
   }
   if (right.equations === 0 || wrong.equations === 0) return '兩種解法都要把每一步計算寫成「算式 = 結果」';
   if (right.wrongSteps > 0) return '正確解法裡有算式算錯了';
-  if (wrong.nearMisses > 0) {
-    return '錯誤解法裡有近似值或粗心算錯的算式（例如 3 ÷ 9 = 0.33）；除了迷思概念那一步，其他算式都要算對，除不盡時用分數';
+  if (wrong.approximations > 0) {
+    return '錯誤解法裡有近似值（例如 3 ÷ 9 = 0.33）；除了迷思概念那一步，其他算式都要算出準確的數，除不盡時用分數';
   }
   if (wrong.wrongSteps > 1) return '錯誤解法只能錯在迷思概念那一步，其他每個算式都要算對';
   return null;
@@ -234,15 +232,25 @@ export function challengeProblem(result, answer) {
 // 近似值的寫法：錯誤解法用近似值時，除了迷思概念之外又多了一個錯誤
 const APPROXIMATE = /≈|≒|約等於|大約|四捨五入/;
 
-// 等號兩邊不相等、但差距在這個比例以內，視為近似值或粗心（不是迷思概念造成的錯）
-const NEAR_MISS_RATIO = 0.15;
-
-/** 兩個不相等的數是否「差一點點」 */
-function isNearMiss(a, b) {
-  const x = Number(a.n) / Number(a.d);
-  const y = Number(b.n) / Number(b.d);
-  const scale = Math.max(Math.abs(x), Math.abs(y));
-  return scale > 0 && Math.abs(x - y) / scale <= NEAR_MISS_RATIO;
+/**
+ * 寫出來的數 part 是不是準確值 exact 的近似值：
+ * part 是整數或小數，而且和準確值相差不到 part 最後一位的 1 個單位
+ * （準確值四捨五入、無條件捨去或進位到 part 的位數，就會得到 part）。
+ * 例如 3 ÷ 9 = 0.33、36 × 0.33 = 12、22 ÷ 7 = 3.14、100 ÷ 3 = 33。
+ * 這是「取概數」的定義，不是看試跑結果調出來的門檻；迷思概念造成的錯
+ * （0.24 和 2.4、48 和 8、6 1/3 和 7）都不符合這個關係，不會被誤判。
+ */
+function isApproximation(exact, part) {
+  const cleaned = stripUnpairedParens(part);
+  const m = normalizeText(cleaned).match(/^-?\d+(?:\.(\d+))?$/);
+  if (!m) return false;
+  const places = BigInt(m[1]?.length ?? 0);
+  const written = parseAnswer(cleaned);
+  if (!written) return false;
+  // |準確值 − 寫出來的數| < 最後一位的 1 個單位（例如寫到小數第二位，就是差不到 0.01）
+  const diff = { n: (exact.n * written.d - written.n * exact.d) * 10n ** places, d: exact.d * written.d };
+  const absN = diff.n < 0n ? -diff.n : diff.n;
+  return absN < diff.d;
 }
 
 // 解法文字裡的算式，依出現順序找出兩種：
@@ -262,7 +270,7 @@ const MATH_IN_TEXT = new RegExp(
  *   equations   看得懂的算式有幾個
  *   unreadable  看不懂的算式有幾個（例如「36 片 ÷ 9 = 4」中間夾了單位）
  *   wrongSteps  有幾個等號兩邊不相等（「3/4 ÷ 3 = 3/4 × 3 = 9/4」算 1 個）
- *   nearMisses  其中有幾個只差一點點（近似值或粗心，例如 3 ÷ 9 = 0.33）
+ *   approximations  其中有幾個是近似值（例如 3 ÷ 9 = 0.33，見 isApproximation）
  */
 export function solutionMath(solution) {
   const text = normalizeText(
@@ -280,7 +288,7 @@ export function solutionMath(solution) {
   let equations = 0;
   let unreadable = 0;
   let wrongSteps = 0;
-  let nearMisses = 0;
+  let approximations = 0;
   for (const { groups } of text.matchAll(MATH_IN_TEXT)) {
     if (groups.remainder !== undefined) {
       // 有餘數的除法：被除數 = 除數 × 商 + 餘數，而且餘數要比除數小
@@ -301,16 +309,15 @@ export function solutionMath(solution) {
     for (let i = 1; i < values.length; i += 1) {
       if (rationalEquals(values[i - 1], values[i])) continue;
       wrongSteps += 1;
-      if (isNearMiss(values[i - 1], values[i])) nearMisses += 1;
+      if (isApproximation(values[i - 1], parts[i]) || isApproximation(values[i], parts[i - 1])) approximations += 1;
     }
   }
-  return { equations, unreadable, wrongSteps, nearMisses };
+  return { equations, unreadable, wrongSteps, approximations };
 }
 
-/** 算出等號一邊的值；看不懂回傳 null */
-function evaluatePart(part) {
-  let expr = part.replace(/^\d+[.)、]\s+/, ''); // 步驟編號「1. 」
-  // 算式被文字的括號切開時（「（12 × 3 = 36）」），去掉多出來、沒有成對的括號
+/** 去掉步驟編號「1. 」，以及算式被文字的括號切開時（「（12 × 3 = 36）」）多出來、沒有成對的括號 */
+function stripUnpairedParens(part) {
+  let expr = part.replace(/^\d+[.)、]\s+/, '');
   for (;;) {
     const open = (expr.match(/\(/g) ?? []).length;
     const close = (expr.match(/\)/g) ?? []).length;
@@ -318,6 +325,12 @@ function evaluatePart(part) {
     else if (close > open && expr.endsWith(')')) expr = expr.slice(0, -1).trim();
     else break;
   }
+  return expr;
+}
+
+/** 算出等號一邊的值；看不懂回傳 null */
+function evaluatePart(part) {
+  let expr = stripUnpairedParens(part);
   expr = expr.replace(/(\d+(?:\.\d+)?)%/g, '($1/100)'); // 20% → (20/100)
   if (!expr) return null;
   try {

@@ -194,7 +194,7 @@ test('挑戰：解法裡的每個算式都由程式驗算，錯誤解法只能�
     misconception: '沒有由左往右算，先算後面的除法',
   };
   assert.notEqual(challengeProblem(cookies, '4'), null);
-  assert.match(challengeProblem({ ...cookies, wrongSolution: '先算 3 ÷ 9 = 0.33，再算 36 × 0.33 = 12，每位同學分到 12 片。' }, '4'), /近似值或粗心/);
+  assert.match(challengeProblem({ ...cookies, wrongSolution: '先算 3 ÷ 9 = 0.33，再算 36 × 0.33 = 12，每位同學分到 12 片。' }, '4'), /近似值/);
   // 同一個迷思概念、其他算式都算對：可以採用
   assert.equal(challengeProblem({ ...cookies, wrongSolution: '先算 3 ÷ 9 = 1/3，再算 12 × 1/3 = 4，最後 4 × 3 = 12，每位同學分到 12 片。' }, '4'), null);
   // 迷思概念以外又多錯一步（差很多的錯也不行）
@@ -217,13 +217,7 @@ test('挑戰：解法裡的每個算式都由程式驗算，錯誤解法只能�
     misconception: '分數減法分子不夠減時，直接拿大的分數減小的分數，而沒有正確進行退位減法。',
   };
   assert.equal(challengeProblem(sugar, '1 3/4'), null);
-  // 迷思概念造成的錯誤差很多，不算「差一點點」
-  for (const text of ['0.6 × 4 = 24', '20 − 4 × 3 = 48', '3/4 ÷ 3 = 9/4', '2/3 + 1/4 = 3/7', '12.5 × 0.8 = 1']) {
-    assert.deepEqual([solutionMath(text).wrongSteps, solutionMath(text).nearMisses], [1, 0], text);
-  }
-  for (const text of ['3 ÷ 9 = 0.33', '36 × 0.33 = 12', '1 ÷ 3 = 0.3']) {
-    assert.equal(solutionMath(text).nearMisses, 1, text);
-  }
+
   // 沒有任何算式、正確解法算式算錯、算式中間夾單位
   assert.match(check({ wrongSolution: '分子乘 3、分母不變，每人分到 9/4 公升。' }), /算式 = 結果/);
   assert.equal(check({ correctSolution: '3/4 ÷ 3 = 3/4 × 1/3 = 1/3 × 3/4 = 1/5 + 1/20 = 1/4，每人 1/4 公升。' }), null);
@@ -246,6 +240,51 @@ test('挑戰：解法裡的每個算式都由程式驗算，錯誤解法只能�
     [math('２０－４×３＝８'), math('２０－４×３＝４８')].map(({ equations, wrongSteps }) => [equations, wrongSteps]),
     [[1, 0], [1, 1]],
   );
+});
+
+// 避免過度擬合：上面的規則是看 6 題試跑調整的，這裡用試跑「沒有出過」的單元檢查規則是否一樣適用
+test('挑戰：算式驗算規則在試跑以外的單元也適用', async () => {
+  const { challengeProblem, solutionMath } = await import('../api/dumbbot.js');
+  const pair = (answer, correctSolution, correctFinalAnswer, wrongSolution, wrongFinalAnswer) =>
+    challengeProblem({ correctSolution, correctFinalAnswer, wrongSolution, wrongFinalAnswer, misconception: '測試用迷思概念' }, answer);
+
+  // 應該採用：每種迷思概念各一題，錯誤解法只錯在迷思那一步
+  const accepted = [
+    // 帶分數乘以整數：只乘整數部分（整數、分數分開算，再用文字組合）
+    ['7', '2 1/3 = 7/3，7/3 × 3 = 7，答案是 7。', '7', '整數部分 2 × 3 = 6，分數部分 1/3 不變，合起來是 6 1/3。', '6 1/3'],
+    // 小數除法：除數是小數時沒有把被除數和除數同時擴大
+    ['12', '6 ÷ 0.5 = 60 ÷ 5 = 12，可以分成 12 杯。', '12', '把 0.5 看成 5，6 ÷ 5 = 6/5，可以分成 6/5 杯。', '6/5'],
+    // 百分率：把 20% 當成 20
+    ['160', '800 × 20% = 160，便宜 160 元。', '160', '800 × 20 = 16000，便宜 16000 元。', '16000'],
+    // 速率：時間單位沒換算（90 分鐘當成 90 小時）
+    ['80', '90 分鐘是 1.5 小時，120 ÷ 1.5 = 80，時速 80 公里。', '80', '直接用 90 當時間，120 ÷ 90 = 4/3，時速 4/3 公里。', '4/3'],
+    // 有餘數的除法：忘了餘下的人也要坐車（每個算式都對，錯在解讀）
+    ['33', '967 ÷ 30 = 32 餘 7，剩下 7 人還要 1 輛，32 + 1 = 33，要 33 輛車。', '33', '967 ÷ 30 = 32 餘 7，要 32 輛車。', '32'],
+    // 體積：長方體體積用加的
+    ['60', '5 × 4 × 3 = 60，體積是 60 立方公分。', '60', '5 + 4 + 3 = 12，體積是 12 立方公分。', '12'],
+  ];
+  for (const [answer, ...rest] of accepted) {
+    assert.equal(pair(answer, ...rest), null, rest[2]);
+  }
+
+  // 應該退回：近似值（四捨五入、無條件捨去、進位、取整數）
+  for (const text of ['22 ÷ 7 = 3.14', '100 ÷ 3 = 33', '2 ÷ 3 = 0.67', '5 ÷ 6 = 0.8', '（10 ÷ 3 = 3.3）']) {
+    assert.equal(solutionMath(text).approximations, 1, text);
+  }
+  assert.match(
+    pair('3', '18 ÷ 6 = 3，每人 3 個。', '3', '先算 1 ÷ 6 = 0.17，再算 18 × 0.17 = 3.06，每人 3.06 個。', '3.06'),
+    /近似值/,
+  );
+  // 迷思概念造成的錯，都不是近似值（試跑 6 題 + 上面的單元）
+  for (const text of ['0.6 × 4 = 24', '0.6 × 4 = 0.24', '20 − 4 × 3 = 48', '3/4 ÷ 3 = 9/4', '2/3 + 1/4 = 3/7', '12.5 × 0.8 = 1', '12.5 × 0.8 = 100',
+    '6 ÷ 0.5 = 3', '800 × 20% = 16000', '47 − 29 = 22', '0.5 + 0.25 = 0.30', '12 ÷ 0.4 = 3']) {
+    assert.deepEqual([solutionMath(text).wrongSteps, solutionMath(text).approximations], [1, 0], text);
+  }
+  // 迷思概念那一步算錯，後面又多一個計算錯誤（5 × 7 應該是 35）：退回
+  assert.match(pair('60', '5 × 4 × 3 = 60，體積 60。', '60', '先算 4 × 3 = 7，再算 5 × 7 = 36，體積 36。', '36'), /只能錯在迷思概念/);
+  // 已知限制：迷思概念本身沒有寫錯的算式（把乘當成加，5 + 4 = 9 是對的），只剩一個粗心算錯時，
+  // 程式分不出哪一步是迷思、哪一步是粗心，會採用。這種情況要靠老師在題庫裡檢查。
+  assert.equal(pair('60', '5 × 4 × 3 = 60，體積 60。', '60', '5 + 4 = 9，9 + 3 = 13，體積 13。', '13'), null);
 });
 
 test('挑戰：錯誤解法剛好算出正確答案時，重試會告訴 AI 原因', async () => {

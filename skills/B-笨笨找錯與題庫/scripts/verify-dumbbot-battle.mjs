@@ -147,14 +147,17 @@ await check('笨笨後端', '錯誤解法除了迷思概念又多算錯一步（
   return (dumbbot.challengeProblem(cookies, '4') !== null && dumbbot.challengeProblem(fixed, '4') === null)
     || '近似值的錯誤解法沒被擋下，或算式一致的錯誤解法被誤擋';
 });
-await check('笨笨後端', '分子分母分開算的迷思解法可以採用（真的 Gemini 試跑：2/3 + 1/4 寫成 3/7）', () =>
+await check('笨笨後端', '整數、分數分開算再用文字組合的迷思解法可以採用', () =>
   dumbbot.challengeProblem({
-    correctSolution: '2/3 = 8/12，1/4 = 3/12，8/12 + 3/12 = 11/12，一共長 11/12 公尺',
-    correctFinalAnswer: '11/12',
-    wrongSolution: '分子 2 + 1 = 3，分母 3 + 4 = 7，一共長 3/7 公尺',
-    wrongFinalAnswer: '3/7',
-    misconception: '異分母分數相加時，分子相加、分母也相加',
-  }, '11/12') === null);
+    correctSolution: '2 1/3 = 7/3，7/3 × 3 = 7，答案是 7。',
+    correctFinalAnswer: '7',
+    wrongSolution: '整數部分 2 × 3 = 6，分數部分 1/3 不變，合起來是 6 1/3。',
+    wrongFinalAnswer: '6 1/3',
+    misconception: '帶分數乘以整數時，只把整數部分乘上去',
+  }, '7') === null);
+await check('笨笨後端', '錯誤解法用近似值時會被擋下（四捨五入、捨去、取整數）', () =>
+  ['22 ÷ 7 = 3.14', '100 ÷ 3 = 33', '2 ÷ 3 = 0.67'].every((text) => dumbbot.solutionMath(text).approximations === 1)
+  && ['0.6 × 4 = 0.24', '6 ÷ 0.5 = 3', '20 − 4 × 3 = 48'].every((text) => dumbbot.solutionMath(text).approximations === 0));
 await check('笨笨後端', '有餘數的除法、百分率也能由程式驗算', () => {
   const ok = dumbbot.solutionMath('967 ÷ 30 = 32 餘 7，800 × 20% = 160');
   const bad = dumbbot.solutionMath('967 ÷ 30 = 31 餘 37');

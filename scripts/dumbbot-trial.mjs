@@ -1,18 +1,20 @@
 // 笨笨機器人提示詞實測（負責人：張○誠）
 // 用真的 Gemini、本機假資料庫，跑 6 題「產生 A、B 解法 → 評判三種學生說明」。
+// 另有 6 題保留組（--holdout），用來確認規則不是只對這 6 題有效（避免過度擬合）。
 //
 // 使用方式（在專案資料夾執行）：
 //   node scripts/dumbbot-trial.mjs        全部 6 題
 //   node scripts/dumbbot-trial.mjs 1 3    只跑第 1、3 題
+//   node scripts/dumbbot-trial.mjs --holdout    跑保留組 6 題（結果寫到 dumbbot-trial-holdout-result.json）
 // 需要 .env 裡有 GEMINI_API_KEY；大約用掉 25～30 次 Gemini 呼叫。
-// 結果寫到 scripts/dumbbot-trial-result.json（已列入 .gitignore，不會上傳）。
+// 結果寫到 scripts/dumbbot-trial-result.json（已列入 .gitignore 的 scripts/*-result.json，不會上傳）。
 // 不會印出 .env 的任何內容；資料庫一律用假的，不會寫進正式的 Firebase。
 import path from 'node:path';
 import { fileURLToPath, pathToFileURL } from 'node:url';
 import { writeFile } from 'node:fs/promises';
 
 const root = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
-const outFile = path.join(root, 'scripts', 'dumbbot-trial-result.json');
+
 process.loadEnvFile(path.join(root, '.env'));
 process.env.USE_FAKE_DB = '1';
 delete process.env.VERCEL;
@@ -77,6 +79,23 @@ const PROBLEMS = [
   },
 ];
 
+// 保留組（--holdout）：避免過度擬合用的。上面 6 題已經被拿來調整提示詞和檢查規則，
+// 這 6 題的單元都不在上面、也不在提示詞舉的迷思概念例子裡，只用來確認規則換了單元一樣有效。
+// 不要看保留組的結果去改提示詞或規則；如果真的改了，這批題目就不再是「沒看過的」，要換一批新的。
+// 學生口吻的說明不預備，只測太籠統、要求直接通過、指出錯誤三種。
+const HOLDOUT = [
+  { text: '一件外套原價 1200 元，打七五折後要付多少元？', grade: 6, unit: '折扣與百分率', difficulty: 2, answer: '900', expression: '1200 × 0.75' },
+  { text: '一輛車 2.5 小時行駛 150 公里，平均時速是幾公里？', grade: 6, unit: '速率', difficulty: 2, answer: '60', expression: '150 ÷ 2.5' },
+  { text: '有 4.8 公升果汁，每杯裝 0.3 公升，可以裝幾杯？', grade: 5, unit: '小數除法', difficulty: 2, answer: '16', expression: '4.8 ÷ 0.3' },
+  { text: '有 125 位學生搭遊覽車，每輛最多坐 40 人，至少要幾輛車？', grade: 5, unit: '有餘數的除法', difficulty: 2, answer: '4', expression: '125 ÷ 40' },
+  { text: '一個長方體長 8 公分、寬 5 公分、高 3 公分，體積是幾立方公分？', grade: 5, unit: '長方體體積', difficulty: 1, answer: '120', expression: '8 × 5 × 3' },
+  { text: '一條繩子長 2 1/4 公尺，用掉全長的 2/3，用掉幾公尺？', grade: 6, unit: '分數乘法', difficulty: 3, answer: '1 1/2', expression: '2 1/4 × 2/3' },
+].map((p) => ({ ...p, student: [] }));
+
+const holdout = process.argv.includes('--holdout');
+const SET = holdout ? HOLDOUT : PROBLEMS;
+const outFile = path.join(root, 'scripts', holdout ? 'dumbbot-trial-holdout-result.json' : 'dumbbot-trial-result.json');
+
 // 每題之間休息幾秒，避免「每分鐘呼叫次數」太多被 Gemini 擋下（429）
 const PAUSE_MS = 5000;
 const pause = () => new Promise((resolve) => setTimeout(resolve, PAUSE_MS));
@@ -91,7 +110,7 @@ async function call(body) {
 }
 
 const results = [];
-for (const [i, { student, ...p }] of PROBLEMS.entries()) {
+for (const [i, { student, ...p }] of SET.entries()) {
   if (only.size > 0 && !only.has(i + 1)) continue;
   if (results.length > 0) await pause();
   const draftId = `trial${i + 1}`;
@@ -127,7 +146,7 @@ for (const [i, { student, ...p }] of PROBLEMS.entries()) {
   ];
   const said = student.find(({ match }) => match.test(draft.misconception));
   if (said) cases.push({ kind: '學生口吻', expect: true, text: said.text });
-  else console.log(`第 ${i + 1} 題：迷思概念和預備的學生說明對不上，略過「學生口吻」`);
+  else if (student.length > 0) console.log(`第 ${i + 1} 題：迷思概念和預備的學生說明對不上，略過「學生口吻」`);
 
   entry.judges = [];
   for (const c of cases) {
