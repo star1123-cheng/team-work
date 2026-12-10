@@ -14,21 +14,21 @@
 
 ## 學習與獎勵事件
 
-1. [learning-flow.js](../../../../public/js/ui/learning-flow.js) 延遲載入掃描、引導、笨笨模組，依 `onConfirmed`、`onSolved`、`onCollected` 接續。掃描 payload 只取公開草稿欄位；引導完成核對同一 `draftId`；收錄完成須有同一 `draftId` 與有效 `questionId`。離場使舊場景識別失效並呼叫模組的 `dispose()`。
-2. [skill-reward.js](../../../../public/js/ui/skill-reward.js) 在進場後刷新題庫，確認 `questionId`、`ownerUid` 及有效題目文字才顯示技能。收錄結果與題庫不一致或重讀失敗時提供重試，不重送評判。#51 在有效首筆完成時才播放收錄演出，避免重複完成。
-3. [home.js](../../../../public/js/ui/home.js) 管理登入工作階段、題庫快照與場景轉換。登出重置資料，過期題庫請求的回覆不可覆寫新帳號。離場作廢回呼只保護介面，不代表已送出的請求撤回。
+1. [learning-flow.js](../../../public/js/ui/learning-flow.js) 延遲載入掃描、引導、笨笨模組，依 `onConfirmed`、`onSolved`、`onCollected` 接續。掃描 payload 只取公開草稿欄位；引導完成核對同一 `draftId`；收錄完成須有同一 `draftId` 與有效 `questionId`。離場使舊場景識別失效並呼叫模組的 `dispose()`。
+2. [skill-reward.js](../../../public/js/ui/skill-reward.js) 在進場後刷新題庫，確認 `questionId`、`ownerUid` 及有效題目文字才顯示技能。收錄結果與題庫不一致或重讀失敗時提供重試，不重送評判。#51 在有效首筆完成時才播放收錄演出，避免重複完成。
+3. [home.js](../../../public/js/ui/home.js) 管理登入工作階段、題庫快照與場景轉換。登出重置資料，過期題庫請求的回覆不可覆寫新帳號。離場作廢回呼只保護介面，不代表已送出的請求撤回。
 
 ## 對戰與邊界
 
-- [battle.js](../../../../public/js/battle.js) 依現有 [battle-rules.js](../../../../public/js/battle-rules.js) 管理狀態與合法操作。僅經 [api.js](../../../../public/js/api.js) 取題與確認作答；演出與動畫完成不應再觸發傷害、送出作答或結算。回合計時讀同一規則狀態，不能為了演出重複另起倒數。
+- [battle.js](../../../public/js/battle.js) 依現有 [battle-rules.js](../../../public/js/battle-rules.js) 管理狀態與合法操作。僅經 [api.js](../../../public/js/api.js) 取題與確認作答；演出與動畫完成不應再觸發傷害、送出作答或結算。回合計時讀同一規則狀態，不能為了演出重複另起倒數。
 - 選題、作答與回合轉換須防快速連點和逾時競態；等回覆時核對原對戰狀態及離場旗標。血量可在合法結果確定後依命中回呼同步顯示。整理結算只使用本場玩家作答記錄、結果與統計，勿把電腦答案或私有標準答案帶進前端。再戰先重讀題庫並確認至少三題，再建立新局。
-- [art.js](../../../../public/js/ui/art.js) 解析原畫朝向與鏡像；#51 以不同層處理角色站姿及戰鬥位移。圖像鏡像後調整掛點 X，按實際場景位置與比例檢查特效發射方向。正面圖維持接近正面，內傾是視覺輔助。
+- [art.js](../../../public/js/ui/art.js) 解析原畫朝向與鏡像；#51 以不同層處理角色站姿及戰鬥位移。圖像鏡像後調整掛點 X，按實際場景位置與比例檢查特效發射方向。正面圖維持接近正面，內傾是視覺輔助。
 
 ## 演出與資源清理
 
-- [battle-effects.js](../../../../public/js/ui/battle-effects.js) 負責既有攻擊、防禦及提示；#51 的 `skill-motion.js` 負責合法技能選取、發動、收錄。同一演出適度去重。目標缺少或 `animate` 非函式時略過該項，其餘動畫及清理仍要完成。
-- 依 [effect-preferences.js](../../../../public/js/ui/effect-preferences.js) 讀取完整／輕量模式；系統減少動態優先。完整保留主要視覺回饋，輕量降低位移與粒子，減少動態避免強烈位移與閃光。任一模式均遵循同一結果、倒數和可操作性。
-- [audio-manager.js](../../../../public/js/ui/audio-manager.js) 持有單一 AudioContext 與音量／靜音設定，音訊由可信手勢解鎖。重用合成音訊及 cue 範圍；場景切換、背景化和靜音須停止相應音源或排程。
+- [battle-effects.js](../../../public/js/ui/battle-effects.js) 負責既有攻擊、防禦及提示；#51 的 `skill-motion.js` 負責合法技能選取、發動、收錄。同一演出適度去重。目標缺少或 `animate` 非函式時略過該項，其餘動畫及清理仍要完成。
+- 依 [effect-preferences.js](../../../public/js/ui/effect-preferences.js) 讀取完整／輕量模式；系統減少動態優先。完整保留主要視覺回饋，輕量降低位移與粒子，減少動態避免強烈位移與閃光。任一模式均遵循同一結果、倒數和可操作性。
+- [audio-manager.js](../../../public/js/ui/audio-manager.js) 持有單一 AudioContext 與音量／靜音設定，音訊由可信手勢解鎖。重用合成音訊及 cue 範圍；場景切換、背景化和靜音須停止相應音源或排程。
 - 離場先作廢持有者及請求，再清除 timeout／interval、已排程的 RAF、WAAPI 動畫、個別場景監聽器、粒子與音訊範圍。自然完成與手動取消都要測；延遲的 `finished` 或網路回覆只能清理自己那一次演出。
 
 ## 測試矩陣
@@ -53,7 +53,7 @@
 
 ## 執行靜態及資料檢核
 
-從專案根目錄用 Node.js 24 執行 `node .agents/skills/arena-ui-threejs-battle/scripts/verify-arena-ui.mjs`。預設要求新版技能卡完整，`--require-modern` 等同預設。歷史快照須明確使用 `--allow-legacy`，且完全沒有新版功能訊號時才列 SKIP。核心檔案與資料契約缺失列 FAIL。收藏日期與異常列屬私有呈現流程，使用瀏覽器驗證；WebP 標頭可檢查尺寸與 Alpha 宣告，畫面解碼及透明邊緣仍須驗收。另跑 `npm test`，分開記錄專案測試與 Skill 檢核結果。
+從專案根目錄用 Node.js 24 執行 `node skills/C-機器人工坊與對戰/scripts/verify-arena-ui.mjs`。預設要求新版技能卡完整，`--require-modern` 等同預設。歷史快照須明確使用 `--allow-legacy`，且完全沒有新版功能訊號時才列 SKIP。核心檔案與資料契約缺失列 FAIL。收藏日期與異常列屬私有呈現流程，使用瀏覽器驗證；WebP 標頭可檢查尺寸與 Alpha 宣告，畫面解碼及透明邊緣仍須驗收。另跑 `npm test`，分開記錄專案測試與 Skill 檢核結果。
 
 
 ## 題庫耗盡的規則與前端整合
