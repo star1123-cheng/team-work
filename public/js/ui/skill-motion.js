@@ -45,6 +45,7 @@ export function createSkillMotion(scope) {
             { transform: 'perspective(720px) rotateY(-7deg)', opacity: 1, offset: .48 },
             { transform: 'perspective(720px) rotateY(0deg)', opacity: 1 }];
     const animate = (target, keyframes, time = duration) => {
+      if (typeof target?.animate !== 'function') return;
       run.animations.push(target.animate(keyframes, { duration: time, easing: 'ease-out' }));
     };
     const decoration = (className) => {
