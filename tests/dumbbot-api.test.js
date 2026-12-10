@@ -170,16 +170,15 @@ test('挑戰：AI 的正確解法答案不對時重試；一直不對就回報�
   assert.equal((await call({ action: 'challenge', draftId: 'd1' })).status, 200);
   assert.equal(geminiCalls, 2);
 
-  // 最多試 3 次，3 次都不合格就回報錯誤
+  // 最多試 2 次，2 次都不合格就回報錯誤
   await fb.setDoc('drafts', 'd1', DRAFT);
   geminiCalls = 0;
   geminiReplies.push(
     { ...GOOD_CHALLENGE, wrongFinalAnswer: '0.25' },
     { ...GOOD_CHALLENGE, wrongSolution: GOOD_CHALLENGE.correctSolution },
-    { ...GOOD_CHALLENGE, correctFinalAnswer: '1/3' },
   );
   assert.equal((await call({ action: 'challenge', draftId: 'd1' })).status, 502);
-  assert.equal(geminiCalls, 3);
+  assert.equal(geminiCalls, 2);
 });
 
 test('挑戰：解法裡的每個算式都由程式驗算，錯誤解法只能錯在迷思概念那一步', async () => {

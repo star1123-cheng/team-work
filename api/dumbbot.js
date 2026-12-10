@@ -33,8 +33,9 @@ export const MAX_ATTEMPTS = 3;
 const MAX_EXPLANATION_LENGTH = 300;
 const MAX_FEEDBACK_LENGTH = 200;
 // AI 產生的解法沒通過程式檢查時，最多試幾次（同一次挑戰只算 1 次 AI 次數）。
-// 解法裡的每個算式都要由程式驗算，AI 比較常需要重寫，所以給 3 次機會。
-const CHALLENGE_TRIES = 3;
+// 每次呼叫 Gemini 最多等 30 秒，次數越多學生可能等越久；
+// 算式驗算變嚴格後，若真的 Gemini 試跑常常 2 次都不合格，再考慮改成 3。
+const CHALLENGE_TRIES = 2;
 
 const CHALLENGE_SCHEMA = {
   type: 'object',
