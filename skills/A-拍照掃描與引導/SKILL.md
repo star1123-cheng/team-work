@@ -94,7 +94,7 @@ description: >-
 每次修改上述任一檔案後，請執行本 Skill 內建的自動化檢核腳本與專案測試：
 
 ```powershell
-node .agents/skills/math-scan-socratic-tutor/scripts/verify-scan-tutor.mjs
+node skills/A-拍照掃描與引導/scripts/verify-scan-tutor.mjs
 ```
 
 ```powershell
