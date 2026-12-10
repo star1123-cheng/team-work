@@ -88,7 +88,7 @@ description: >-
 每次修改上述任一檔案後，執行本 Skill 的自動化檢核腳本與專案測試，兩者都要全部通過才能開 PR：
 
 ```powershell
-node .agents/skills/dumbbot-misconception-battle/scripts/verify-dumbbot-battle.mjs
+node skills/B-笨笨找錯與題庫/scripts/verify-dumbbot-battle.mjs
 ```
 
 ```powershell

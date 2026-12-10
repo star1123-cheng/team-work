@@ -10,11 +10,20 @@
 
 import fs from 'node:fs';
 import path from 'node:path';
-import { fileURLToPath } from 'node:url';
-import { parseAnswer, isSimplestForm } from '../../../../api/_lib/answer.js';
+import { fileURLToPath, pathToFileURL } from 'node:url';
 
-const __dirname = path.dirname(fileURLToPath(import.meta.url));
-const ROOT = path.resolve(__dirname, '../../../..');
+// 往上找放 package.json 的專案根目錄，Skill 資料夾搬到哪裡都能執行
+function findRoot(dir) {
+  while (!fs.existsSync(path.join(dir, 'package.json'))) {
+    const parent = path.dirname(dir);
+    if (parent === dir) throw new Error('找不到專案根目錄（package.json）');
+    dir = parent;
+  }
+  return dir;
+}
+
+const ROOT = findRoot(path.dirname(fileURLToPath(import.meta.url)));
+const { parseAnswer, isSimplestForm } = await import(pathToFileURL(path.join(ROOT, 'api/_lib/answer.js')).href);
 
 const checks = [];
 

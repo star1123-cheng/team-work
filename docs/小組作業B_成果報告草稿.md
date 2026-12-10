@@ -1,6 +1,6 @@
 # 小組作業 B 成果報告草稿：TeachBot Arena 教會笨笨大作戰
 
-> **撰寫進度**：呂○蓁已完成自身負責之專題 Skill（`.agents/skills/math-scan-socratic-tutor/`）與本報告共用架構底稿；張○誠已完成 `.agents/skills/dumbbot-misconception-battle/`；待余○靜補齊 Skill 與畫面截圖後即可定稿繳交。
+> **撰寫進度**：呂○蓁已完成自身負責之專題 Skill（`skills/A-拍照掃描與引導/`）與本報告共用架構底稿；張○誠已完成 `skills/B-笨笨找錯與題庫/`；待余○靜補齊 Skill 與畫面截圖後即可定稿繳交。
 
 ---
 
@@ -16,10 +16,10 @@
 
 ## 一、組員各自開發之專題 Skill 與整合說明
 
-本團隊採用跨 AI 開發工具（Antigravity、Claude Code、Codex）通用的開放標準目錄 `.agents/skills/<skill-name>/SKILL.md`，三位組員依模組分工各開發至少 1 個專題專屬 Skill，並整合進 TeachBot Arena 系統：
+本團隊的 Skill 統一放在儲存庫的 `skills/` 資料夾，每位組員一個「代號-模組」資料夾（內含 `README.md`、`SKILL.md` 與打包好的 `.zip`），網頁功能與 Skill 的對應見 [`skills/功能對應說明.md`](../skills/功能對應說明.md)。三位組員依模組分工各開發至少 1 個專題專屬 Skill（Antigravity、Claude Code、Codex 皆可讀取同一份 `SKILL.md`），並整合進 TeachBot Arena 系統：
 
 ### 1. 呂○蓁（Antigravity）— `math-scan-socratic-tutor`（已完成）
-- **Skill 位置**：`.agents/skills/math-scan-socratic-tutor/`
+- **Skill 位置**：`skills/A-拍照掃描與引導/`
   - `SKILL.md`：核心工作流與教學／安全規範
   - `references/pedagogy-and-safety.md`：教育理論對應與 20 題實測調校經驗
   - `scripts/verify-scan-tutor.mjs`：自動化品質與安全檢核腳本（實測 **20／20 項通過**）
@@ -31,7 +31,7 @@
 - **整合至 Web App 位置**：`api/problem.js`、`api/tutor.js`、`api/_data/computer-bank.json`、`public/js/scan.js`、`public/js/tutor.js`、`prompts/scan-system.md`、`prompts/scan-confirm.md`、`prompts/tutor-system.md`。
 
 ### 2. 張○誠（Claude Code）— `dumbbot-misconception-battle`（已完成）
-- **Skill 位置**：`.agents/skills/dumbbot-misconception-battle/`
+- **Skill 位置**：`skills/B-笨笨找錯與題庫/`
   - `SKILL.md`：五個工作流（A／B 雙解法、評判學生說明、收錄題庫與 Firestore 規則、對戰規則與對戰後端、共用 API 與用量控管）與禁止事項
   - `references/misconceptions-and-rules.md`：錯例學習與以教促學理論對應、國小五六年級 8 種常見迷思概念、評分標準摘要、對戰規則數字與答案保護資料流
   - `scripts/verify-dumbbot-battle.mjs`：自動化檢核腳本，分九組共 55 項（實測 **55／55 項通過**，`npm test` 117／117 通過）；只讀取與呼叫檔案、不連線 Firebase 或 Gemini
@@ -42,7 +42,7 @@
   4. **對戰規則與共用 API**：以實際模擬對戰驗證 `battle-rules.js`——答錯扣 1 滴血、答對不扣、不修改原狀態、★／★★／★★★ 解題 60／90／120 秒、電腦答對率 70%／50%／30%、血量歸零或回合用完的勝負與平手、同一題不能重複出；電腦出題只回傳題號、題目與難度。另檢查每次呼叫 Gemini 前都先經過 `useAiQuota()` 每日用量檢查、金鑰只從環境變數讀取、負責的檔案中沒有寫死金鑰或私鑰，以及全部共用程式不使用 `eval`。
 - **整合至 Web App 位置**：網頁「3 教會笨笨」與「我的題庫」（技能收藏室），並提供「競技場」對電腦對戰的規則計算與後端。對應檔案：`api/dumbbot.js`、`api/battle.js`、`api/_lib/`、`public/js/dumbbot.js`、`public/js/battle-rules.js`、`public/js/api.js`、`prompts/dumbbot-challenge.md`、`prompts/dumbbot-judge.md`、`firestore.rules`。
 
-### 3. 余○靜（ChatGPT／Codex）—（建議命名：`teachbot-battle-ui`，待組員補完實作與說明）
+### 3. 余○靜（ChatGPT／Codex）—（暫定命名：`arena-ui-threejs-battle`，位置 `skills/C-機器人工坊與對戰/`，待組員補完實作與說明）
 - **建議對應功能**：封裝國小平板友善介面與 `public/css/variables.css` 設計系統、機器人工坊 10 種造型素材規格與去背流程（`CREDITS.md` 授權追蹤）、以及對戰畫面血量／倒數／CSS 動效與 3D 特效降級規範。
 - **整合至 Web App 位置**：`public/index.html`、`public/css/`、`public/assets/`、`public/js/battle.js`、`public/js/ui/`。
 

@@ -9,15 +9,24 @@
  *   4. api/_lib/usage.js、api/_lib/gemini.js、public/js/api.js、public/js/dumbbot.js：共用 API、金鑰與前端安全
  *   5. firestore.rules：需登入、只讀自己的資料、查詢 limit()、答案／草稿／用量前端不可讀寫
  *
- * 執行：node .agents/skills/dumbbot-misconception-battle/scripts/verify-dumbbot-battle.mjs
+ * 執行（在專案根目錄）：node skills/B-笨笨找錯與題庫/scripts/verify-dumbbot-battle.mjs
  */
 
 import fs from 'node:fs';
 import path from 'node:path';
 import { fileURLToPath, pathToFileURL } from 'node:url';
 
-const __dirname = path.dirname(fileURLToPath(import.meta.url));
-const ROOT = path.resolve(__dirname, '../../../..');
+// 往上找放 package.json 的專案根目錄，Skill 資料夾搬到哪裡都能執行
+function findRoot(dir) {
+  while (!fs.existsSync(path.join(dir, 'package.json'))) {
+    const parent = path.dirname(dir);
+    if (parent === dir) throw new Error('找不到專案根目錄（package.json）');
+    dir = parent;
+  }
+  return dir;
+}
+
+const ROOT = findRoot(path.dirname(fileURLToPath(import.meta.url)));
 
 // 匯入後端程式時一律用假資料庫，避免任何情況下連到正式 Firestore
 process.env.USE_FAKE_DB = '1';
