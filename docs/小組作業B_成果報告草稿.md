@@ -1,0 +1,92 @@
+# 小組作業 B 成果報告草稿：TeachBot Arena 教會笨笨大作戰
+
+> **撰寫進度**：呂○蓁已完成自身負責之專題 Skill（`.agents/skills/math-scan-socratic-tutor/`）與本報告共用架構底稿；待張○誠、余○靜補齊各自 Skill 與畫面截圖後即可定稿繳交。
+
+---
+
+## 基本資訊與繳交檢核
+
+- **專題名稱**：TeachBot Arena 教會笨笨大作戰（國小數學 AI 學習遊戲）
+- **正式網站網址**：https://teachbot-arena.vercel.app
+- **GitHub 儲存庫網址**：https://github.com/star1123-cheng/team-work
+- **老師協作權限**：
+  - [ ] 請儲存庫擁有者（張○誠）至 GitHub `Settings → Collaborators → Add people` 將老師帳號 `johnliontw.ad@gmail.com` 加入本專案。
+
+---
+
+## 一、組員各自開發之專題 Skill 與整合說明
+
+本團隊採用跨 AI 開發工具（Antigravity、Claude Code、Codex）通用的開放標準目錄 `.agents/skills/<skill-name>/SKILL.md`，三位組員依模組分工各開發至少 1 個專題專屬 Skill，並整合進 TeachBot Arena 系統：
+
+### 1. 呂○蓁（Antigravity）— `math-scan-socratic-tutor`（已完成）
+- **Skill 位置**：`.agents/skills/math-scan-socratic-tutor/`
+  - `SKILL.md`：核心工作流與教學／安全規範
+  - `references/pedagogy-and-safety.md`：教育理論對應與 20 題實測調校經驗
+  - `scripts/verify-scan-tutor.mjs`：自動化品質與安全檢核腳本（實測 **20／20 項通過**）
+- **Skill 功能說明**：
+  1. **拍照題目辨識與去識別化規範**：指導前端透過瀏覽器 `<canvas>` 縮圖（長邊 ≤ 1600 px），並約束讀圖提示詞過濾手寫草稿、紅筆批改、個人資料與簡體字，同時要求將幾何鋪色圖形轉化為無歧義的加減結構文字。
+  2. **審題過濾與程式端自主驗算**：規範 5 類不適合題型（作圖、純觀念選擇、多空格、資訊不足、最大公因數／最小公倍數）之親切婉拒準則；導入僅供內部推論的 `reasoning` 分步草稿欄位，結合 `api/_lib/answer.js` 嚴格驗算與備援重試，使 20 題實測辨識與驗算正確率達 **100%**。
+  3. **蘇格拉底式鷹架引導與零洩題防線**：落地「一次只問一題、絕不直接給答案、連續卡關 3 次示範一步」規則，並結合後端 `isStudentAnswerCorrect()` 程式判題與 `containsLeakedAnswer()` 雙重防洩題檢查（實測 5／5 零洩題、成功抵禦 Prompt Injection 越權攻擊）。
+  4. **電腦示範題庫品質自動化檢核**：自動驗證 `api/_data/computer-bank.json` 的 15 題欄位完整性、★／★★／★★★ 各 5 題均勻分布，以及所有答案皆通過最簡分數與數值驗算。
+- **整合至 Web App 位置**：`api/problem.js`、`api/tutor.js`、`api/_data/computer-bank.json`、`public/js/scan.js`、`public/js/tutor.js`、`prompts/scan-system.md`、`prompts/scan-confirm.md`、`prompts/tutor-system.md`。
+
+### 2. 張○誠（Claude Code）—（建議命名：`dumbbot-misconception-challenger`，待組員補完實作與說明）
+- **建議對應功能**：封裝笨笨機器人 A／B 迷思概念解法生成（隨機分配錯誤選項＋程式核對終值）、學生說明評分標準（最多 3 次追問不卡死）、無 `eval` 精確分數驗算（`api/_lib/answer.js`）、Firestore 安全規則與每日 AI 用量控管檢查。
+- **整合至 Web App 位置**：`api/dumbbot.js`、`api/battle.js`、`api/_lib/`、`public/js/dumbbot.js`、`public/js/battle-rules.js`、`public/js/api.js`、`prompts/dumbbot*`、`firestore.rules`。
+
+### 3. 余○靜（ChatGPT／Codex）—（建議命名：`teachbot-battle-ui`，待組員補完實作與說明）
+- **建議對應功能**：封裝國小平板友善介面與 `public/css/variables.css` 設計系統、機器人工坊 10 種造型素材規格與去背流程（`CREDITS.md` 授權追蹤）、以及對戰畫面血量／倒數／CSS 動效與 3D 特效降級規範。
+- **整合至 Web App 位置**：`public/index.html`、`public/css/`、`public/assets/`、`public/js/battle.js`、`public/js/ui/`。
+
+---
+
+## 二、期末專題完整元素說明（動機／多模態介面／資料／理論／技術）
+
+### 1. 動機（Motivation）
+- 現有生成式 AI 工具多淪為「解答機」，國小學生遇到不會的數學題時，直接拍照或輸入就能取得答案，跳過了思考歷程，下次遇到同類型題目依然不會。
+- 本專題設計 **「拍題 → 引導思考 → 教會笨笨機器人 → 收錄成對戰技能 → 對戰循環」** 的學習機制：
+  - 不直接給答案，而是陪伴孩子一步步想通；
+  - 透過角色反轉，讓學生從笨笨機器人的 A、B 兩種解法中找出迷思概念並解釋原因，驗證「真的學會」；
+  - 將學會的題目化為對戰技能，學越多、越難的題目，對戰越具優勢；答錯的題目也能帶回引導機器人重新學習，形成正向循環。
+
+### 2. 多模態介面（Multimodal Interface）
+- **視覺影像輸入**：支援平板／手機相機直拍或選圖上傳國小數學題目（`public/js/scan.js`），前端自動以 Canvas 縮圖並轉交 Gemini 視覺模型讀圖，再將圖形／表格條件轉化為可編輯文字供學生核對。
+- **自然語言互動對話**：在「引導機器人」與「笨笨機器人挑戰」中採用擬真對話泡泡介面，支援國小學生以自然口語提問、回答算式與說明迷思概念。
+- **遊戲化視覺回饋與動畫**：在「機器人工坊」可挑選 10 種機器人造型與預設安全暱稱；在「對電腦對戰」畫面中整合血量條、依星等動態調整的倒數計時器（★ 60 秒／★★ 90 秒／★★★ 120 秒）與攻擊／扣血／勝負 CSS 動畫（未來可擴充 Web Speech API 語音輸入與 3D 對戰特效）。
+
+### 3. 資料設計與個資保護（Data & Privacy）
+- **雲端資料庫架構（Firebase Firestore，台灣區域 `asia-east1`）**：
+  - `users/{uid}`：僅存 5 位數代號（班級代號＋座號，如 `50101`）、班級代號、機器人造型與暱稱，**不蒐集真實姓名**。
+  - `questions/{questionId}`：學生通過笨笨挑戰後由後端收錄的個人題庫（含題目文字、年級、單元、難度、迷思概念，**不含答案**；前端限讀自己且強制加 `limit(50)`）。
+  - `answers/{questionId}`、`drafts/{draftId}`、`usage/{uid}_{YYYYMMDD}`：**前端完全不可讀寫**，徹底隔離標準答案與每日用量統計。
+- **電腦示範題庫（`api/_data/computer-bank.json`）**：涵蓋台灣 108 課綱國小五、六年級核心單元，共 15 題（★／★★／★★★ 各 5 題），僅於後端讀取與比對。
+- **影像去識別化與即棄機制**：學生題目照片辨識完成即丟棄不保存；20 題實測照片（`test-photos/`）列於 `.gitignore` 不上傳 GitHub。
+- **實測成效數據**：20 題真實國小數學題照三輪調校後，讀圖辨識率 **20／20（100%）**、不適合題婉拒率 **4／4（100%）**、可計算題程式驗算通過率 **16／16（100%）**，引導機器人抽測 **5／5 零洩題** 並成功防禦指令注入。
+
+### 4. 教育理論基礎（Theoretical Framework）
+- **近側發展區（ZPD）與鷹架理論**（Vygotsky, 1978；Wood, Bruner, & Ross, 1976）：對應「引導機器人」一次一問的漸進提示，以及連續卡關 3 次啟動「示範一步」的動態鷹架撤除設計。
+- **蘇格拉底式提問（Socratic Questioning）**：以聚焦式提問取代直接給答案，促進學生自主拆解題意與列式。
+- **以教促學（Learning by Teaching）與門徒效應（Protégé Effect）**（Biswas et al., 2005；Chase et al., 2009）：透過讓學生「教會笨笨機器人」，提升學習投入度與概念釐清深度。
+- **錯例學習（Erroneous Examples）**（Große & Renkl, 2007；Adams et al., 2014）：由笨笨機器人故意展示藏有常見迷思概念的錯誤解法，讓學生辨識並解釋錯誤原因，強化後設認知。
+- **遊戲式學習與競爭式遊戲化**（Plass et al., 2013, 2015；Jagušt et al., 2018；Pareto et al., 2012）：結合「學生出題（Student-Generated Questions）」與回合制機器人對戰，將題庫轉化為對戰技能以提升主動練習動機。
+
+### 5. 技術架構與資安設計（Technology & Security）
+- **架構選型**：純原生 HTML5／CSS3／ES Module JavaScript 前端（輕量、平板友善）＋ Vercel Serverless Functions 後端（`api/`）＋ Firebase Authentication & Firestore ＋ Google Gemini API（含自動模型備援與每日個人用量上限控管）。
+- **核心工程防線**：
+  - **程式端精確比對**：以 `api/_lib/answer.js` 進行分數／小數／帶分數精確換算與算式驗算，絕不使用 `eval`，亦不交給 AI 判斷答案對錯。
+  - **不信任 AI 心算**：掃描審題的算式與答案、笨笨機器人兩種解法的終值，皆由後端程式複驗，不一致即攔截。
+  - **資安防護**：API 金鑰與服務帳戶僅存於 Vercel 後台環境變數；外部文字皆以 `wrapTag()` 包裝防 Prompt Injection；前端全面禁用 `innerHTML` 改採 `textContent`。
+  - **品質保障**：內建超過 100 項自動化單元測試（`npm test`）與團隊 `AGENTS.md` 協作規範（開分支、PR 審查、Vercel 預覽網址與自動部署）。
+
+---
+
+## 三、系統完整流程畫面截圖（待團隊於正式網站截圖貼入）
+
+請於正式網址 https://teachbot-arena.vercel.app 以測試帳號走完完整流程並補上截圖：
+
+1. **登入與首頁／機器人工坊**：展示 5 位數學生代號登入、自訂機器人造型與暱稱。
+2. **① 拍照上傳與文字確認**：展示選圖縮圖、AI 辨識文字與學生確認／審題分級（年級、單元、難度星等）。
+3. **② 引導機器人對話**：展示一次一問的蘇格拉底式提問、卡關 3 次「示範一步」與答對解鎖「我學會了」。
+4. **③ 笨笨機器人挑戰**：展示 A、B 兩種解法、學生選出迷思概念並輸入理由、通過後收錄題庫。
+5. **④ 我的題庫**：展示已通過驗證並收錄的題目卡片（不含答案）。
+6. **⑤ 對電腦對戰與勝負畫面**：展示出題選題、血量條、倒數計時、攻擊動畫與結算畫面（輸掉的題目可帶回學習）。
