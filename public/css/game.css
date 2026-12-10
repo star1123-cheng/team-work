@@ -57,6 +57,15 @@ body:has(#login-view:not([hidden])) .topbar { display: none; }
 .robot-touch + .robot-reply { border-color: var(--neon-violet); }
 .robot-touch[data-greeting] .robot { filter: drop-shadow(0 0 1.1rem var(--neon-energy)); }
 .robot-controls { position: relative; z-index: 1; margin-top: var(--space-3); }
+.robot-formal-name {
+  display: block;
+  min-width: 0;
+  font-size: .82rem;
+  font-weight: 650;
+  line-height: 1.3;
+  overflow-wrap: anywhere;
+}
+.character-option .robot-formal-name { font-weight: 500; }
 .robot-name { color: var(--neon-lime); background: var(--neon-glass); border-color: var(--neon-border); }
 .stage-particle { background: var(--neon-lime); box-shadow: 0 0 .6rem var(--neon-lime); }
 .mission-panel h2 { color: var(--text); }
@@ -195,11 +204,26 @@ body:not(.in-arena) {
 .login-hero .robot-stage { width: min(100%, 30rem); padding-bottom: 9%; }
 .login-hero .robot-touch { width: min(59%, 18rem); }
 .login-hero .stage-platform { bottom: -13%; }
+.hangar { --platform-drop: var(--space-5); }
 .hangar .robot-stage { width: min(100%, 38rem); padding-bottom: 8%; }
 .hangar .robot-touch { width: clamp(13rem, 29vw, 25rem); max-width: 75%; }
 .hangar .robot-touch { aspect-ratio: 1201 / 1310; }
 .hangar .robot { height: 100%; object-fit: contain; object-position: center bottom; }
-.hangar .stage-platform { width: min(97%, 36rem); bottom: -15%; }
+.hangar .stage-platform {
+  width: min(97%, 36rem);
+  bottom: -15%;
+  /* 以台面為基準放寬底座，讓角色腳底保留原本的接觸高度。 */
+  transform-origin: center 66%;
+  scale: 1.12 .95;
+  filter: brightness(.76) saturate(.8);
+  opacity: .88;
+}
+.hangar .robot-stage { margin-block-start: clamp(var(--space-3), 1.5vw, var(--space-6)); }
+.hangar .robot-stage::after { filter: brightness(.8) saturate(.85); }
+.hangar :is(.stage-platform, .stage-particle),
+.hangar .robot-stage::before,
+.hangar .robot-stage::after { translate: 0 var(--platform-drop); }
+.hangar .robot-controls { margin-top: calc(var(--space-8) + var(--platform-drop)); }
 .hangar-heading h1 { font-weight: 950; text-shadow: 0 3px var(--neon-violet-deep), var(--text-shadow); }
 .hangar-heading .greeting { margin-top: var(--space-2); font-size: clamp(1.15rem, 2vw, 1.5rem); }
 .robot-stage::before {
@@ -434,6 +458,7 @@ body:not(.in-arena) {
   .mission-panel { width: min(100%, 46rem); justify-self: center; }
 }
 @media (max-width: 500px) {
+  .hangar { --platform-drop: var(--space-3); }
   .login-hero .robot-stage { width: min(96%, 21rem); padding-bottom: 8%; }
   .login-hero .robot-touch { width: min(55%, 12rem); }
   .login-hero .stage-platform, .hangar .stage-platform { bottom: -14%; }

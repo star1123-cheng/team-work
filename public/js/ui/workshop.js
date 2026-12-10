@@ -15,6 +15,7 @@ export function createWorkshop(view, { saveSelection, onEquip, onReturn, getSess
   const controls = view.querySelector('.workshop-controls');
   const image = stage.querySelector('.robot');
   const characterLabel = view.querySelector('[data-preview-character]');
+  const englishName = view.querySelector('[data-preview-english]');
   const description = view.querySelector('[data-preview-description]');
   const skinLabel = view.querySelector('[data-preview-skin]');
   const nameLabel = view.querySelector('[data-preview-name]');
@@ -57,9 +58,13 @@ export function createWorkshop(view, { saveSelection, onEquip, onReturn, getSess
     thumbnail.loading = 'lazy';
     const title = document.createElement('strong');
     title.textContent = character.label;
+    const subtitle = document.createElement('span');
+    subtitle.className = 'robot-formal-name';
+    subtitle.lang = 'en';
+    subtitle.textContent = character.englishName;
     const state = document.createElement('span');
     state.className = 'skin-state';
-    button.append(thumbnail, title, state);
+    button.append(thumbnail, title, subtitle, state);
     characters.append(button);
     return { button, state, thumbnail, id: character.id };
   });
@@ -97,6 +102,7 @@ export function createWorkshop(view, { saveSelection, onEquip, onReturn, getSess
     stateLabel.textContent = unchanged ? '目前裝備' : '預覽中';
     stateLabel.dataset.preview = String(!unchanged);
     characterLabel.textContent = character.label;
+    englishName.textContent = character.englishName;
     description.textContent = character.description;
     skinLabel.textContent = draftArt.label;
     nameLabel.textContent = selection.robotName;

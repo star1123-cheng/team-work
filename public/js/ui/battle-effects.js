@@ -129,18 +129,29 @@ export function createBattleEffects(stage, { select, note }) {
   motion.addEventListener('change', syncMode);
   syncMode();
 
+  const anchorMarkers = new Map([...rigs].map(([side, rig]) => {
+    const marker = document.createElement('span');
+    marker.className = 'fighter-effect-anchor';
+    marker.setAttribute('aria-hidden', 'true');
+    rig.querySelector('.fighter-stance').append(marker);
+    return [side, marker];
+  }));
+
   function anchor(side) {
     const art = rigs.get(side).querySelector('.fighter-art');
     const bounds = layer.getBoundingClientRect();
-    const rect = art.getBoundingClientRect();
     const ratio = art.naturalWidth / art.naturalHeight || 1201 / 1310;
-    const height = Math.min(rect.height, rect.width / ratio);
+    const height = Math.min(art.clientHeight, art.clientWidth / ratio);
     const width = height * ratio;
     const { x, y } = getRobotEffectAnchor(art.dataset.robotId);
     const horizontal = art.dataset.mirrored === 'true' ? 1 - x : x;
+    const marker = anchorMarkers.get(side);
+    marker.style.left = `${(art.clientWidth - width) / 2 + width * horizontal}px`;
+    marker.style.top = `${art.clientHeight - height * (1 - y)}px`;
+    const point = marker.getBoundingClientRect();
     return {
-      x: rect.left + (rect.width - width) / 2 + width * horizontal - bounds.left,
-      y: rect.bottom - height * (1 - y) - bounds.top,
+      x: point.left - bounds.left,
+      y: point.top - bounds.top,
       width,
     };
   }
@@ -342,6 +353,7 @@ export function createBattleEffects(stage, { select, note }) {
       audio.clearBattle();
       select.removeEventListener('change', changeSetting);
       motion.removeEventListener('change', syncMode);
+      anchorMarkers.forEach((marker) => marker.remove());
     },
   };
 }

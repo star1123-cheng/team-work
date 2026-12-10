@@ -1,6 +1,7 @@
 import { setRobotArt } from './art.js';
 import { createNotice } from './components.js';
-import { makeText, skillContents } from './skill-card.js';
+import { applySkillFrame, makeText, skillContents } from './skill-card.js';
+import { createSkillMotion } from './skill-motion.js';
 
 export function createSkillReward(container, {
   questionId, ownerUid, robot, onBack, onCollection, onNext, refreshQuestions, mockMode,
@@ -8,6 +9,8 @@ export function createSkillReward(container, {
   const events = new AbortController();
   const { signal } = events;
   let refreshing = false;
+  let revealed = false;
+  const motion = createSkillMotion('skill-reward');
   const view = document.createElement('section');
   view.className = 'scene-panel skill-reward';
   const heading = makeText('h2', '', '教學判定已通過');
@@ -35,7 +38,7 @@ export function createSkillReward(container, {
   view.append(status, content, actions);
 
   async function refresh() {
-    if (refreshing || signal.aborted) return;
+    if (refreshing || revealed || signal.aborted) return;
     refreshing = true;
     retry.hidden = true;
     const loading = createNotice('正在更新技能題庫…');
@@ -72,9 +75,11 @@ export function createSkillReward(container, {
     setRobotArt(art, robot);
     const card = document.createElement('article');
     card.className = 'skill-collectible';
-    card.dataset.difficulty = question.difficulty;
+    applySkillFrame(card, question.difficulty);
     card.append(skillContents(question));
     content.replaceChildren(art, card);
+    revealed = true;
+    motion.play(card, 'reward');
   }
 
   return {
@@ -85,6 +90,7 @@ export function createSkillReward(container, {
     },
     dispose() {
       events.abort();
+      motion.clear();
       container.replaceChildren();
     },
   };

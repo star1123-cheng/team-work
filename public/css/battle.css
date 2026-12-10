@@ -138,7 +138,20 @@
 }
 .fighter-computer .fighter-spark { left: 63%; animation-delay: -1.5s; }
 .fighter-rig { display: grid; place-items: end center; position: relative; width: 100%; height: calc(var(--stage-height) - var(--space-6)); }
+.fighter-stance {
+  position: absolute;
+  inset: 0 5%;
+  transform-origin: center bottom;
+}
+.fighter-stance:has([data-facing="right"]) { --stance-direction: -1; }
+.fighter-stance:has([data-facing="left"]) { --stance-direction: 1; }
+.fighter-stance:has([data-robot-id="angel"]) { --stance-lean: 3deg; }
+.fighter-stance:has([data-robot-id="titan"]) { --stance-lean: 2deg; }
+/* 以腳底為支點。鏡像由圖片處理，出招及受擊由外層 rig 處理。 */
+.fighter-stance { transform: skewX(calc(var(--stance-lean, 0deg) * var(--stance-direction, 1))); }
+.fighter-effect-anchor { position: absolute; width: 0; height: 0; pointer-events: none; }
 .fighter-art {
+  display: block;
   width: 100%;
   height: 100%;
   min-height: 0;
@@ -250,10 +263,7 @@
 .answer-form .field { margin: 0; }
 .answer-form input { min-height: var(--touch); margin-top: var(--space-1); }
 .battle-skills { margin-top: var(--space-3); padding: var(--space-3) var(--space-4) var(--space-4); background: var(--neon-glass); }
-.skill-grid { display: grid; grid-template-columns: repeat(6, minmax(0, 1fr)); gap: var(--space-3); }
-.battle-skill, .battle-skill-detail { --skill-edge: var(--accent-cyan); --skill-face: var(--tint-cyan); }
-.battle-view [data-difficulty="2"] { --skill-edge: var(--accent-purple); --skill-face: var(--tint-purple); }
-.battle-view [data-difficulty="3"] { --skill-edge: var(--accent-gold); --skill-face: var(--tint-gold); }
+.skill-grid { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: var(--space-3); }
 .battle-skill {
   display: grid;
   grid-template-rows: 1fr auto auto;
@@ -266,9 +276,8 @@
   box-shadow: inset 0 2px var(--light-edge), 0 4px var(--neon-shadow);
   transition: transform var(--fast) ease, border-color var(--fast) ease;
 }
-.battle-skill-face { display: grid; grid-template-rows: auto minmax(2.9rem, 1fr) auto; gap: var(--space-2); min-width: 0; }
+.battle-skill-face { display: grid; grid-template-rows: auto minmax(2.9rem, 1fr); gap: var(--space-2); min-width: 0; }
 .battle-skill .skill-card-header { gap: var(--space-2); }
-.battle-skill .skill-unit-mark { width: 2.25rem; font-size: 1.06rem; }
 .battle-skill .skill-unit { font-size: .98rem; }
 .battle-skill .skill-question {
   display: -webkit-box;
@@ -280,7 +289,9 @@
 }
 .battle-skill-status { color: var(--neon-lime); font-size: .86rem; font-weight: 850; }
 .battle-skill[data-used="true"] { border-color: var(--console-edge); background: var(--neon-panel); }
-.battle-skill[data-used="true"] :is(.battle-skill-face, .battle-skill-status) { opacity: .73; }
+.battle-skill[data-used="true"]:not([data-skill-motion="launch"]) .battle-skill-face {
+  filter: saturate(.58) brightness(.8);
+}
 .battle-skill[data-selected="true"] { border-color: var(--skill-edge); box-shadow: inset 0 2px var(--skill-edge), 0 4px var(--neon-shadow); }
 .battle-skill[data-selected="true"] .battle-skill-status { opacity: 1; color: var(--skill-edge); }
 .battle-skill-actions { display: flex; flex-wrap: wrap; gap: var(--space-2); }
@@ -292,9 +303,6 @@
 .preview-tools summary { cursor: pointer; min-height: var(--touch); display: list-item; align-content: center; }
 .preview-tools .dialog-actions { justify-content: start; }
 .battle-view[data-phase="perform"] .preview-tools { display: none; }
-@media (hover: hover) {
-  .battle-skill:not([data-used="true"]):hover { transform: translateY(-3px); }
-}
 @media (max-width: 1220px) {
   .skill-grid { grid-template-columns: repeat(3, minmax(0, 1fr)); }
 }
@@ -331,5 +339,4 @@
 @media (prefers-reduced-motion: reduce) {
   .fighter-art, .fighter::before, .fighter::after, .fighter-spark { animation: none; }
   .health-segment::after, .battle-skill { transition: none; }
-  .battle-skill:not([data-used="true"]):hover { transform: none; }
 }

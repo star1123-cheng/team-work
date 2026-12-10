@@ -20,6 +20,8 @@
 
 這些素材用於 TeachBot Arena 專案，使用時須遵守適用的 OpenAI 服務條款及相關第三方權利規範。原始 WebP 沿用於角色資料設定，角色與檔案對照見 [新角色素材說明](robots/README.md)。
 
+第 13-1C-4 階段加入 `skills/skill-*.webp` 八款正式技能圖騰。TeachBot Arena 專案成員負責視覺規劃，使用 OpenAI ChatGPT 圖像生成功能逐張生成，挑選並確認最終版本後轉換為 WebP。成品從專案外的 `TeachBot-skill-icons-WebP/` 原樣匯入。素材使用須遵守適用的 [OpenAI 使用條款](https://openai.com/policies/terms-of-use/) 及相關第三方權利規範。檔名、用途及容量見 [圖片盤點與容量](ASSET-INVENTORY.md#第-13-1c-4-階段技能圖騰)。
+
 字型使用裝置的系統字型。
 
 遊戲音樂與音效使用為本專案原創撰寫的 Web Audio 合成配方。素材來源及後續替換方式見 [音訊說明](audio/README.md)。
