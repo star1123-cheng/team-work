@@ -147,8 +147,14 @@ await check('笨笨後端', '錯誤解法除了迷思概念又多算錯一步（
   return (dumbbot.challengeProblem(cookies, '4') !== null && dumbbot.challengeProblem(fixed, '4') === null)
     || '近似值的錯誤解法沒被擋下，或算式一致的錯誤解法被誤擋';
 });
-await check('笨笨後端', '解法只用文字描述、最後一個算式和終值對不起來時會被擋下', () =>
-  dumbbot.challengeProblem({ ...goodChallenge, wrongSolution: '分子 3 ÷ 3 等於 1，分母不變，每人分到 3/4 公升', wrongFinalAnswer: '3/4' }, '1/4') !== null);
+await check('笨笨後端', '分子分母分開算的迷思解法可以採用（真的 Gemini 試跑：2/3 + 1/4 寫成 3/7）', () =>
+  dumbbot.challengeProblem({
+    correctSolution: '2/3 = 8/12，1/4 = 3/12，8/12 + 3/12 = 11/12，一共長 11/12 公尺',
+    correctFinalAnswer: '11/12',
+    wrongSolution: '分子 2 + 1 = 3，分母 3 + 4 = 7，一共長 3/7 公尺',
+    wrongFinalAnswer: '3/7',
+    misconception: '異分母分數相加時，分子相加、分母也相加',
+  }, '11/12') === null);
 await check('笨笨後端', '有餘數的除法、百分率也能由程式驗算', () => {
   const ok = dumbbot.solutionMath('967 ÷ 30 = 32 餘 7，800 × 20% = 160');
   const bad = dumbbot.solutionMath('967 ÷ 30 = 31 餘 37');

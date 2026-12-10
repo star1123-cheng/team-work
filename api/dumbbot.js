@@ -183,10 +183,12 @@ export function isGoodChallenge(result, answer) {
  *      （例如終值填 1/4，解法文字卻寫「每人分到 1/3 公升」）。
  *   3. 解法裡的每個「算式 = 結果」都由程式驗算（solutionMath）：
  *      正確解法的算式全部要對；錯誤解法最多只能錯一步（就是迷思概念那一步），
- *      而且兩種解法最後一個算式的結果都要等於各自的終值。
- *      避免錯誤解法除了迷思概念以外還有別的計算錯誤或近似值
- *      （例如「3 ÷ 9 = 0.33，再用 36 乘以 0.33，得到 12」：0.33 是近似值，36 × 0.33 也不等於 12），
- *      學生會被那些錯誤搞混，找不到真正要教的迷思概念。
+ *      而且不能有「差一點點」的錯誤算式（近似值或粗心，例如 3 ÷ 9 = 0.33）。
+ *      避免錯誤解法除了迷思概念以外還有別的計算錯誤，學生會被那些錯誤搞混，找不到真正要教的迷思概念。
+ *      迷思概念造成的錯誤通常差很多（3/7 和 11/12、48 和 8、24 和 2.4），近似值和粗心只差一點點，
+ *      所以用差距大小區分。
+ *      不要求「最後一個算式的結果等於終值」：迷思概念常把分子、分母分開算再用文字組合
+ *      （「分子 2 + 1 = 3，分母 3 + 4 = 7，所以是 3/7」），這樣寫是合理的（2026-12-10 真的 Gemini 試跑）。
  */
 export function challengeProblem(result, answer) {
   const texts = [result?.correctSolution, result?.wrongSolution, result?.misconception];
@@ -222,14 +224,26 @@ export function challengeProblem(result, answer) {
   }
   if (right.equations === 0 || wrong.equations === 0) return '兩種解法都要把每一步計算寫成「算式 = 結果」';
   if (right.wrongSteps > 0) return '正確解法裡有算式算錯了';
+  if (wrong.nearMisses > 0) {
+    return '錯誤解法裡有近似值或粗心算錯的算式（例如 3 ÷ 9 = 0.33）；除了迷思概念那一步，其他算式都要算對，除不盡時用分數';
+  }
   if (wrong.wrongSteps > 1) return '錯誤解法只能錯在迷思概念那一步，其他每個算式都要算對';
-  if (!right.results.some((v) => rationalEquals(v, correctFinal))) return '正確解法最後一個算式的結果要等於答案';
-  if (!wrong.results.some((v) => rationalEquals(v, wrongFinal))) return '錯誤解法最後一個算式的結果要等於它算出的答案';
   return null;
 }
 
 // 近似值的寫法：錯誤解法用近似值時，除了迷思概念之外又多了一個錯誤
 const APPROXIMATE = /≈|≒|約等於|大約|四捨五入/;
+
+// 等號兩邊不相等、但差距在這個比例以內，視為近似值或粗心（不是迷思概念造成的錯）
+const NEAR_MISS_RATIO = 0.15;
+
+/** 兩個不相等的數是否「差一點點」 */
+function isNearMiss(a, b) {
+  const x = Number(a.n) / Number(a.d);
+  const y = Number(b.n) / Number(b.d);
+  const scale = Math.max(Math.abs(x), Math.abs(y));
+  return scale > 0 && Math.abs(x - y) / scale <= NEAR_MISS_RATIO;
+}
 
 // 解法文字裡的算式，依出現順序找出兩種：
 //   有餘數的除法「967 ÷ 30 = 32 餘 7」（也接受「32 ... 7」「32……7」）
@@ -248,7 +262,7 @@ const MATH_IN_TEXT = new RegExp(
  *   equations   看得懂的算式有幾個
  *   unreadable  看不懂的算式有幾個（例如「36 片 ÷ 9 = 4」中間夾了單位）
  *   wrongSteps  有幾個等號兩邊不相等（「3/4 ÷ 3 = 3/4 × 3 = 9/4」算 1 個）
- *   results     最後一個算式的結果（有餘數的除法是 [商, 餘數]；沒有算式時是空陣列）
+ *   nearMisses  其中有幾個只差一點點（近似值或粗心，例如 3 ÷ 9 = 0.33）
  */
 export function solutionMath(solution) {
   const text = normalizeText(
@@ -266,14 +280,13 @@ export function solutionMath(solution) {
   let equations = 0;
   let unreadable = 0;
   let wrongSteps = 0;
-  let results = [];
+  let nearMisses = 0;
   for (const { groups } of text.matchAll(MATH_IN_TEXT)) {
     if (groups.remainder !== undefined) {
       // 有餘數的除法：被除數 = 除數 × 商 + 餘數，而且餘數要比除數小
       const [dividend, divisor, quotient, remainder] = [groups.dividend, groups.divisor, groups.quotient, groups.remainder].map(BigInt);
       equations += 1;
       if (divisor === 0n || remainder >= divisor || dividend !== divisor * quotient + remainder) wrongSteps += 1;
-      results = [parseAnswer(groups.quotient), parseAnswer(groups.remainder)];
       continue;
     }
     const parts = groups.equation.split('=').map((part) => part.trim());
@@ -286,11 +299,12 @@ export function solutionMath(solution) {
     }
     equations += 1;
     for (let i = 1; i < values.length; i += 1) {
-      if (!rationalEquals(values[i - 1], values[i])) wrongSteps += 1;
+      if (rationalEquals(values[i - 1], values[i])) continue;
+      wrongSteps += 1;
+      if (isNearMiss(values[i - 1], values[i])) nearMisses += 1;
     }
-    results = [values.at(-1)];
   }
-  return { equations, unreadable, wrongSteps, results };
+  return { equations, unreadable, wrongSteps, nearMisses };
 }
 
 /** 算出等號一邊的值；看不懂回傳 null */

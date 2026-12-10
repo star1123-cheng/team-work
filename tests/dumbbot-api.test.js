@@ -194,15 +194,36 @@ test('挑戰：解法裡的每個算式都由程式驗算，錯誤解法只能�
     misconception: '沒有由左往右算，先算後面的除法',
   };
   assert.notEqual(challengeProblem(cookies, '4'), null);
-  assert.match(challengeProblem({ ...cookies, wrongSolution: '先算 3 ÷ 9 = 0.33，再算 36 × 0.33 = 12，每位同學分到 12 片。' }, '4'), /只能錯在迷思概念/);
+  assert.match(challengeProblem({ ...cookies, wrongSolution: '先算 3 ÷ 9 = 0.33，再算 36 × 0.33 = 12，每位同學分到 12 片。' }, '4'), /近似值或粗心/);
   // 同一個迷思概念、其他算式都算對：可以採用
   assert.equal(challengeProblem({ ...cookies, wrongSolution: '先算 3 ÷ 9 = 1/3，再算 12 × 1/3 = 4，最後 4 × 3 = 12，每位同學分到 12 片。' }, '4'), null);
+  // 迷思概念以外又多錯一步（差很多的錯也不行）
+  assert.match(check({ wrongSolution: '3/4 ÷ 3 = 3/4 × 3 = 9/4，再算 9/4 + 1 = 5，每人分到 9/4 公升。' }), /只能錯在迷思概念/);
 
-  // 只用文字描述計算（2026-12-07 用真的 Gemini 試跑時遇到：分子 3 ÷ 3 等於 1，最後卻寫 3/4）
-  assert.match(
-    check({ wrongSolution: '計算分子 3 ÷ 3 等於 1，分母保持 4，所以每人分到 3/4 公升。', wrongFinalAnswer: '3/4' }),
-    /最後一個算式/,
-  );
+  // 2026-12-10 用真的 Gemini 試跑時被誤擋的寫法：分子、分母或整數、分數分開算，再用文字組合，應該採用
+  const ribbon = {
+    correctSolution: '先把分母擴分通分，3 和 4 的最小公倍數是 12。2/3 = 8/12，1/4 = 3/12。算式是 8/12 + 3/12 = 11/12。一共長 11/12 公尺。',
+    correctFinalAnswer: '11/12',
+    wrongSolution: '異分母分數相加時，分子和分母分別相加。算式是 2/3 + 1/4，分子 2 + 1 = 3，分母 3 + 4 = 7。一共長 3/7 公尺。',
+    wrongFinalAnswer: '3/7',
+    misconception: '異分母分數相加時，錯誤地將分子相加、分母也相加。',
+  };
+  assert.equal(challengeProblem(ribbon, '11/12'), null);
+  const sugar = {
+    correctSolution: '先把帶分數化成假分數，2 1/2 = 5/2。把分母通分，5/2 = 10/4。計算 10/4 − 3/4 = 7/4。把假分數化成帶分數，7/4 = 1 3/4。還剩 1 3/4 公斤。',
+    correctFinalAnswer: '1 3/4',
+    wrongSolution: '先把整數部分相減，2 沒得減還是 2。分數部分相減，1/2 − 3/4，因為 1/2 小於 3/4 算不出來，改成 3/4 − 1/2 = 1/4。整數和分數合起來，答案是 2 1/4 公斤。',
+    wrongFinalAnswer: '2 1/4',
+    misconception: '分數減法分子不夠減時，直接拿大的分數減小的分數，而沒有正確進行退位減法。',
+  };
+  assert.equal(challengeProblem(sugar, '1 3/4'), null);
+  // 迷思概念造成的錯誤差很多，不算「差一點點」
+  for (const text of ['0.6 × 4 = 24', '20 − 4 × 3 = 48', '3/4 ÷ 3 = 9/4', '2/3 + 1/4 = 3/7', '12.5 × 0.8 = 1']) {
+    assert.deepEqual([solutionMath(text).wrongSteps, solutionMath(text).nearMisses], [1, 0], text);
+  }
+  for (const text of ['3 ÷ 9 = 0.33', '36 × 0.33 = 12', '1 ÷ 3 = 0.3']) {
+    assert.equal(solutionMath(text).nearMisses, 1, text);
+  }
   // 沒有任何算式、正確解法算式算錯、算式中間夾單位
   assert.match(check({ wrongSolution: '分子乘 3、分母不變，每人分到 9/4 公升。' }), /算式 = 結果/);
   assert.equal(check({ correctSolution: '3/4 ÷ 3 = 3/4 × 1/3 = 1/3 × 3/4 = 1/5 + 1/20 = 1/4，每人 1/4 公升。' }), null);
