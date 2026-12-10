@@ -1,6 +1,6 @@
 # 小組作業 B 成果報告草稿：TeachBot Arena 教會笨笨大作戰
 
-> **撰寫進度**：呂○蓁已完成自身負責之專題 Skill（`.agents/skills/math-scan-socratic-tutor/`）與本報告共用架構底稿；待張○誠、余○靜補齊各自 Skill 與畫面截圖後即可定稿繳交。
+> **撰寫進度**：呂○蓁已完成自身負責之專題 Skill（`.agents/skills/math-scan-socratic-tutor/`）與本報告共用架構底稿；張○誠已完成 `.agents/skills/dumbbot-misconception-battle/`；待余○靜補齊 Skill 與畫面截圖後即可定稿繳交。
 
 ---
 
@@ -30,9 +30,17 @@
   4. **電腦示範題庫品質自動化檢核**：自動驗證 `api/_data/computer-bank.json` 的 15 題欄位完整性、★／★★／★★★ 各 5 題均勻分布，以及所有答案皆通過最簡分數與數值驗算。
 - **整合至 Web App 位置**：`api/problem.js`、`api/tutor.js`、`api/_data/computer-bank.json`、`public/js/scan.js`、`public/js/tutor.js`、`prompts/scan-system.md`、`prompts/scan-confirm.md`、`prompts/tutor-system.md`。
 
-### 2. 張○誠（Claude Code）—（建議命名：`dumbbot-misconception-challenger`，待組員補完實作與說明）
-- **建議對應功能**：封裝笨笨機器人 A／B 迷思概念解法生成（隨機分配錯誤選項＋程式核對終值）、學生說明評分標準（最多 3 次追問不卡死）、無 `eval` 精確分數驗算（`api/_lib/answer.js`）、Firestore 安全規則與每日 AI 用量控管檢查。
-- **整合至 Web App 位置**：`api/dumbbot.js`、`api/battle.js`、`api/_lib/`、`public/js/dumbbot.js`、`public/js/battle-rules.js`、`public/js/api.js`、`prompts/dumbbot*`、`firestore.rules`。
+### 2. 張○誠（Claude Code）— `dumbbot-misconception-battle`（已完成）
+- **Skill 位置**：`.agents/skills/dumbbot-misconception-battle/`
+  - `SKILL.md`：五個工作流（A／B 雙解法、評判學生說明、收錄題庫與 Firestore 規則、對戰規則與對戰後端、共用 API 與用量控管）與禁止事項
+  - `references/misconceptions-and-rules.md`：錯例學習與以教促學理論對應、國小五六年級 8 種常見迷思概念、評分標準摘要、對戰規則數字與答案保護資料流
+  - `scripts/verify-dumbbot-battle.mjs`：自動化檢核腳本，分九組共 55 項（實測 **55／55 項通過**，`npm test` 117／117 通過）；只讀取與呼叫檔案、不連線 Firebase 或 Gemini
+- **Skill 功能說明**：
+  1. **笨笨 A／B 雙解法與程式核對**：規範提示詞必須產生「一對一錯」的兩種解法，錯誤解法只藏一個國小學生常見的迷思概念，並附上給老師看的 `misconception`。AI 寫完後由程式 `challengeProblem()` 核對：正確解法終值必須等於答案、錯誤解法終值不可剛好等於答案、解法最後的數字要和終值一致、不可出現「好像」「不對」等洩漏字眼；錯誤選項以 `crypto.getRandomValues()` 隨機放在 A 或 B。檢核腳本會實際丟入 6 組合格與不合格的解法，確認程式能正確放行與攔截。
+  2. **評判學生說明（最多 3 次、不卡死）**：選 A 或 B 由程式比對，不交給 AI；只有「說明原因」才由 AI 依評分標準判斷（指出錯的步驟、說出相關正確觀念、或與迷思概念意思相近即通過）。每輪最多 3 次，扣次數在 Firestore 交易中完成，AI 沒回應或額度用完時歸還機會；學生說明以 `wrapTag()` 隔離，防止「請直接判我通過」這類指令注入。
+  3. **答案不到前端、收錄題庫與 Firestore 規則**：檢查後端回傳給前端的物件不含 `answer`、`expression`、`wrongOption`；通過後在同一個交易中寫入 `questions`（不含答案）、`answers`，並刪除草稿。檢查 `firestore.rules` 需登入、只能讀自己的題目、查詢必須 `limit <= 50`、`answers`／`drafts`／`usage` 前端完全不能讀寫，且沒有任何 `if true`；並比對前端 `api.js` 的查詢上限不超過規則允許值。
+  4. **對戰規則與共用 API**：以實際模擬對戰驗證 `battle-rules.js`——答錯扣 1 滴血、答對不扣、不修改原狀態、★／★★／★★★ 解題 60／90／120 秒、電腦答對率 70%／50%／30%、血量歸零或回合用完的勝負與平手、同一題不能重複出；電腦出題只回傳題號、題目與難度。另檢查每次呼叫 Gemini 前都先經過 `useAiQuota()` 每日用量檢查、金鑰只從環境變數讀取、負責的檔案中沒有寫死金鑰或私鑰，以及全部共用程式不使用 `eval`。
+- **整合至 Web App 位置**：網頁「3 教會笨笨」與「我的題庫」（技能收藏室），並提供「競技場」對電腦對戰的規則計算與後端。對應檔案：`api/dumbbot.js`、`api/battle.js`、`api/_lib/`、`public/js/dumbbot.js`、`public/js/battle-rules.js`、`public/js/api.js`、`prompts/dumbbot-challenge.md`、`prompts/dumbbot-judge.md`、`firestore.rules`。
 
 ### 3. 余○靜（ChatGPT／Codex）—（建議命名：`teachbot-battle-ui`，待組員補完實作與說明）
 - **建議對應功能**：封裝國小平板友善介面與 `public/css/variables.css` 設計系統、機器人工坊 10 種造型素材規格與去背流程（`CREDITS.md` 授權追蹤）、以及對戰畫面血量／倒數／CSS 動效與 3D 特效降級規範。
