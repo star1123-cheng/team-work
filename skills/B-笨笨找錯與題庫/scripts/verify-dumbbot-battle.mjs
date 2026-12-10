@@ -237,12 +237,18 @@ await check('對戰規則', '回合用完比血量，同血平手（DRAW）', ()
   const end = rules.applyResult({ ...s1, round: rules.RULES.MAX_ROUNDS }, true, { now: 1 });
   return end.phase === rules.PHASE.FINISHED && end.winner === rules.DRAW;
 });
-await check('對戰規則', '同一場同一題不能出兩次', () => {
-  const s1 = rules.chooseQuestion(rules.createBattle('u1', { now: 0 }), { questionId: 'q1', text: '題目', difficulty: 1 }, { now: 0 });
-  const s2 = rules.applyResult(s1, true, { now: 1 });
+// PR #47 定案（合作分工表 7-5）：「同一題只能用一次」只看出題那一方自己的紀錄
+await check('對戰規則', '同一場同一方不能出同一題兩次（另一方出過的題目可以出）', () => {
+  const q = (questionId) => ({ questionId, text: '題目', difficulty: 1 });
+  const s1 = rules.applyResult(rules.chooseQuestion(rules.createBattle('u1', { now: 0 }), q('q1'), { now: 0 }), true, { now: 1 });
+  // 電腦出學生出過的 q1：可以
+  rules.chooseQuestion(s1, q('q1'), { now: 1 });
+  // 輪回學生，再出自己出過的 q1：要擋下
+  const s2 = rules.applyResult(rules.chooseQuestion(s1, q('q2'), { now: 1 }), true, { now: 2 });
+  if (s2.attacker !== 'u1') return '回合沒有換回學生';
   try {
-    rules.chooseQuestion(s2, { questionId: 'q1', text: '題目', difficulty: 1 });
-    return '重複出題沒有被擋下';
+    rules.chooseQuestion(s2, q('q1'), { now: 2 });
+    return '學生重複出同一題沒有被擋下';
   } catch {
     return true;
   }
