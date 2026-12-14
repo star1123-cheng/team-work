@@ -9,6 +9,7 @@ import { createBattleEffects, prepareBattleEffects } from './ui/battle-effects.j
 import { createBattleResult } from './ui/battle-result.js';
 import { applySkillFrame, makeText, skillContents } from './ui/skill-card.js';
 import { createSkillMotion } from './ui/skill-motion.js';
+import { getBattleQuestions } from './ui/battle-questions.js';
 import * as rules from './battle-rules.js';
 
 const phaseLabels = {
@@ -46,11 +47,13 @@ function createHealthDisplay(bar, value) {
   };
 }
 
-export function openBattle(view, { profile, robot, questions, onReplay, onBack, onLearn }) {
+export function openBattle(view, { profile, robot, questions: bank, onReplay, onBack, onLearn }) {
   const { COMPUTER: computer, PHASE } = rules;
   const player = profile.uid;
-  if (!rules.canStartBattle(questions.length)) throw new Error('題庫題數不足');
-  let state = rules.createBattle(player);
+  const questions = getBattleQuestions(bank);
+  let state = rules.createBattle(player, { questionIds: questions.map(({ questionId }) => questionId) });
+  // 學生先出題，每組包含學生與電腦各一回合。這個上限僅供 HUD 顯示。
+  const roundLimit = Math.min(rules.RULES.MAX_ROUNDS, state.playerQuestionIds.length * 2);
   const template = document.getElementById('battle-template');
   view.replaceChildren(template.content.cloneNode(true));
   view.hidden = false;
@@ -60,6 +63,9 @@ export function openBattle(view, { profile, robot, questions, onReplay, onBack, 
   document.body.classList.add('in-arena');
 
   const el = (name) => view.querySelector(`[data-${name}]`);
+  const roundLabel = el('round');
+  const roundSegments = Array.from({ length: roundLimit }, () => document.createElement('span'));
+  el('round-segments').replaceChildren(...roundSegments);
   const arena = view.querySelector('.battle-grid');
   const effects = createBattleEffects(arena, {
     select: el('effect-setting'),
@@ -161,7 +167,11 @@ export function openBattle(view, { profile, robot, questions, onReplay, onBack, 
     showHealth();
     view.dataset.attacker = presentation.attacker === player ? 'player' : 'computer';
     view.dataset.phase = phase;
-    el('round').textContent = `第 ${presentation.round} 回合`;
+    const round = Math.min(presentation.round, roundLimit);
+    roundLabel.textContent = `ROUND ${String(round).padStart(2, '0')} / ${String(roundLimit).padStart(2, '0')}`;
+    roundSegments.forEach((segment, index) => {
+      segment.dataset.progress = index + 1 === round ? 'current' : index < round ? 'complete' : 'upcoming';
+    });
     const phaseLabel = el('phase-label');
     if (phaseLabel.textContent !== phaseLabels[phase]) {
       if (phase === 'choose' || phase === 'handoff' || phase === 'answer') audio.play('turn', 'battle');
@@ -179,8 +189,9 @@ export function openBattle(view, { profile, robot, questions, onReplay, onBack, 
     skills.hidden = phase !== 'choose' && phase !== 'handoff' && phase !== 'perform';
     el('next-turn').hidden = phase !== 'handoff';
     updateClock();
+    const available = new Set(rules.unusedQuestions(state, questions));
     for (const { card, question, status, use } of skillCards) {
-      const used = state.usedQuestionIds.includes(question.questionId);
+      const used = !available.has(question);
       const selected = question.questionId === selectedQuestion;
       card.dataset.used = String(used);
       card.dataset.selected = String(selected);
@@ -204,7 +215,7 @@ export function openBattle(view, { profile, robot, questions, onReplay, onBack, 
 
   function displayPlayerAttack(question, card) {
     if (state.phase !== PHASE.CHOOSING || view.dataset.phase !== 'choose' ||
-      pending || state.usedQuestionIds.includes(question.questionId)) return;
+      pending || !rules.unusedQuestions(state, questions).includes(question)) return;
     if (rules.isTimeUp(state)) {
       updateClock();
       return;
@@ -238,13 +249,14 @@ export function openBattle(view, { profile, robot, questions, onReplay, onBack, 
     pending = true;
     render('正在取得電腦的題目…', 'loading');
     try {
-      const question = await api.computerAttack(current.usedQuestionIds);
+      const usedByComputer = current.usedQuestionIdsBy[computer];
+      const question = await api.computerAttack(usedByComputer);
       if (disposed || view.hidden || state !== current) return;
       // 共用 API 在本機遇到 404 會回傳展示題目，正式流程不得使用該備援。
       if (!MOCK_MODE && mockComputerQuestions.some(({ questionId }) => questionId === question?.questionId)) {
         throw new Error('本機對戰 API 未提供正式題目');
       }
-      if (current.usedQuestionIds.includes(question?.questionId)) {
+      if (usedByComputer.includes(question?.questionId)) {
         stopBattle('電腦沒有未使用的題目。請返回基地。');
         return;
       }
@@ -344,6 +356,7 @@ export function openBattle(view, { profile, robot, questions, onReplay, onBack, 
     document.body.classList.remove('in-arena');
     result.open({
       outcome,
+      endReason: example ? undefined : state.endReason,
       robot,
       example,
       mockMode: MOCK_MODE,

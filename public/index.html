@@ -275,6 +275,7 @@
           <div class="result-heading">
             <span class="result-word" lang="en" aria-hidden="true" data-result-word></span>
             <h1 id="result-title" tabindex="-1"></h1>
+            <p class="result-reason" data-result-reason></p>
             <p data-result-copy></p>
           </div>
           <div class="result-stage">
@@ -365,7 +366,10 @@
         <div class="health" data-player-hp aria-hidden="true"></div>
       </section>
       <div class="battle-meta">
-        <strong data-round></strong>
+        <div class="battle-round">
+          <strong data-round lang="en"></strong>
+          <div class="battle-round-segments" data-round-segments aria-hidden="true"></div>
+        </div>
         <span class="battle-phase" data-phase-label></span>
         <span class="battle-clock" data-clock aria-label="倒數秒數"></span>
       </div>
