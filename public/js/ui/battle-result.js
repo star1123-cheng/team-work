@@ -81,7 +81,7 @@ export function createBattleResult(view, { onReplay, onBack, onLearn }) {
     lock.textContent = message;
   }
 
-  replay.addEventListener('click', async () => {
+  async function replayBattle() {
     if (view.hidden || replay.disabled) return;
     replay.disabled = true;
     showReplayNotice('正在更新題庫…');
@@ -94,15 +94,24 @@ export function createBattleResult(view, { onReplay, onBack, onLearn }) {
     if (events.signal.aborted || view.hidden) return;
     showReplayNotice(message ?? '');
     replay.disabled = false;
-  }, { signal: events.signal });
+  }
 
-  back.addEventListener('click', onBack, { signal: events.signal });
-  find('[data-result-learn]').addEventListener('click', onLearn, { signal: events.signal });
-  review.addEventListener('click', () => {
+  function reviewBattle() {
     details.open = true;
     const item = list.querySelector('[data-status="incorrect"]') || list.querySelector('[data-status="timeout"]');
     item?.focus();
-  }, { signal: events.signal });
+  }
+
+  const { signal } = events;
+  try {
+    replay.addEventListener('click', replayBattle, { signal });
+    back.addEventListener('click', onBack, { signal });
+    find('[data-result-learn]').addEventListener('click', onLearn, { signal });
+    review.addEventListener('click', reviewBattle, { signal });
+  } catch (error) {
+    events.abort();
+    throw error;
+  }
 
   function close() {
     view.hidden = true;

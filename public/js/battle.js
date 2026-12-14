@@ -6,7 +6,6 @@ import { formatRobotNickname } from './ui/nickname-catalog.js';
 import { audio } from './ui/audio-manager.js';
 import { withBusyButton } from './ui/components.js';
 import { createBattleEffects, prepareBattleEffects } from './ui/battle-effects.js';
-import { createBattleResult } from './ui/battle-result.js';
 import { applySkillFrame, makeText, skillContents } from './ui/skill-card.js';
 import { createSkillMotion } from './ui/skill-motion.js';
 import { getBattleQuestions } from './ui/battle-questions.js';
@@ -34,6 +33,8 @@ export function prepareBattleArt() {
   return battleArt;
 }
 
+export { createBattleResult } from './ui/battle-result.js';
+
 function createHealthDisplay(bar, value) {
   const segments = Array.from({ length: rules.RULES.MAX_HP }, () => makeText('span', 'health-segment', ''));
   bar.replaceChildren(...segments);
@@ -47,27 +48,61 @@ function createHealthDisplay(bar, value) {
   };
 }
 
-export function openBattle(view, { profile, robot, questions: bank, onReplay, onBack, onLearn }) {
+export function openBattle(view, options) {
+  let dispose;
+  try {
+    initializeBattle(view, options, (cleanup) => { dispose = cleanup; });
+    return dispose;
+  } catch (error) {
+    dispose?.();
+    throw error;
+  }
+}
+
+function initializeBattle(view, { profile, robot, questions: bank, result, onBack }, registerDispose) {
   const { COMPUTER: computer, PHASE } = rules;
   const player = profile.uid;
   const questions = getBattleQuestions(bank);
   let state = rules.createBattle(player, { questionIds: questions.map(({ questionId }) => questionId) });
   // 學生先出題，每組包含學生與電腦各一回合。這個上限僅供 HUD 顯示。
   const roundLimit = Math.min(rules.RULES.MAX_ROUNDS, state.playerQuestionIds.length * 2);
+  const listeners = new AbortController();
+  const { signal } = listeners;
+  let effects;
+  let skillMotion;
+  let skillDialog;
+  let phaseAnimation;
+  let disposed = false;
+  let clockTimer;
+  const records = [];
+  registerDispose(() => {
+    if (disposed) return;
+    disposed = true;
+    view.hidden = true;
+    clearInterval(clockTimer);
+    listeners.abort();
+    phaseAnimation?.cancel();
+    effects?.dispose();
+    skillMotion?.clear();
+    records.length = 0;
+    if (skillDialog?.open) skillDialog.close();
+    view.replaceChildren();
+    delete view.dataset.phase;
+    delete view.dataset.attacker;
+    document.body.classList.remove('in-arena');
+  });
   const template = document.getElementById('battle-template');
   view.replaceChildren(template.content.cloneNode(true));
-  view.hidden = false;
   const previewTools = view.querySelector('.preview-tools');
   previewTools.hidden = !MOCK_MODE;
   view.querySelector('.preview-tag').textContent = MOCK_MODE ? '假資料對戰' : '對電腦挑戰';
-  document.body.classList.add('in-arena');
 
   const el = (name) => view.querySelector(`[data-${name}]`);
   const roundLabel = el('round');
   const roundSegments = Array.from({ length: roundLimit }, () => document.createElement('span'));
   el('round-segments').replaceChildren(...roundSegments);
   const arena = view.querySelector('.battle-grid');
-  const effects = createBattleEffects(arena, {
+  effects = createBattleEffects(arena, {
     select: el('effect-setting'),
     note: view.querySelector('#battle-motion-note'),
   });
@@ -75,24 +110,16 @@ export function openBattle(view, { profile, robot, questions: bank, onReplay, on
   const questionPanel = view.querySelector('.battle-center');
   const form = view.querySelector('.answer-form');
   form.elements.answer.maxLength = 30;
-  const skillDialog = view.querySelector('.battle-skill-detail');
-  const result = createBattleResult(document.getElementById('battle-result-view'), {
-    onReplay,
-    onBack,
-    onLearn,
-  });
+  skillDialog = view.querySelector('.battle-skill-detail');
   const playerHealth = createHealthDisplay(el('player-hp'), el('player-value'));
   const computerHealth = createHealthDisplay(el('computer-hp'), el('computer-value'));
   const playerName = formatRobotNickname(robot.robotName);
   const reducedMotion = matchMedia('(prefers-reduced-motion: reduce)');
-  let disposed = false;
-  let clockTimer;
   let visibleHp;
   let selectedQuestion;
   let previewCard;
-  const skillMotion = createSkillMotion('skill-battle');
+  skillMotion = createSkillMotion('skill-battle');
   let pending = false;
-  const records = [];
 
   el('player-name').textContent = playerName;
   el('player-character').textContent = getRobotCharacter(robot.robotId).label;
@@ -124,11 +151,11 @@ export function openBattle(view, { profile, robot, questions: bank, onReplay, on
         card.dataset.preview = 'true';
         skillMotion.play(skillDialog, 'select');
       }
-    });
+    }, { signal });
     const use = makeText('button', 'button button-primary', '出題');
     use.type = 'button';
     use.dataset.audioCue = 'none';
-    use.addEventListener('click', () => displayPlayerAttack(question, card));
+    use.addEventListener('click', () => displayPlayerAttack(question, card), { signal });
     actions.append(details, use);
     card.append(face, status, actions);
     return { card, question, status, use };
@@ -142,7 +169,7 @@ export function openBattle(view, { profile, robot, questions: bank, onReplay, on
   }
   skillDialog.addEventListener('close', () => {
     if (!skillDialog.open) clearSkillPreview();
-  });
+  }, { signal });
 
   function showHealth() {
     playerHealth(visibleHp[player]);
@@ -177,7 +204,8 @@ export function openBattle(view, { profile, robot, questions: bank, onReplay, on
       if (phase === 'choose' || phase === 'handoff' || phase === 'answer') audio.play('turn', 'battle');
       phaseLabel.textContent = phaseLabels[phase];
       if (!reducedMotion.matches) {
-        phaseLabel.animate([{ opacity: .45, translate: '0 3px' }, { opacity: 1, translate: '0 0' }],
+        phaseAnimation?.cancel();
+        phaseAnimation = phaseLabel.animate([{ opacity: .45, translate: '0 3px' }, { opacity: 1, translate: '0 0' }],
           { duration: 240, easing: 'ease-out' });
       }
     }
@@ -228,14 +256,14 @@ export function openBattle(view, { profile, robot, questions: bank, onReplay, on
 
   el('next-turn').addEventListener('click', () => {
     if (view.dataset.phase === 'handoff') void loadComputerQuestion();
-  });
+  }, { signal });
 
   form.addEventListener('submit', (event) => {
     event.preventDefault();
     const answer = form.elements.answer.value.trim();
     const button = form.querySelector('button');
     if (answer && !button.disabled && !form.hidden) void submitAnswer(answer, button);
-  });
+  }, { signal });
 
   function stopBattle(message) {
     clearInterval(clockTimer);
@@ -350,6 +378,7 @@ export function openBattle(view, { profile, robot, questions: bank, onReplay, on
   function showResult(outcome, { example = false, history = [] } = {}) {
     if (view.hidden || (example ? !MOCK_MODE : state.phase !== PHASE.FINISHED)) return;
     clearInterval(clockTimer);
+    phaseAnimation?.cancel();
     effects.clear();
     skillMotion.clear();
     view.hidden = true;
@@ -368,25 +397,13 @@ export function openBattle(view, { profile, robot, questions: bank, onReplay, on
   }
 
   for (const button of view.querySelectorAll('button[data-result]')) {
-    button.addEventListener('click', () => showResult(button.dataset.result, { example: true }));
+    button.addEventListener('click', () => showResult(button.dataset.result, { example: true }), { signal });
   }
   el('timeout-example').addEventListener('click', () => showResult('defeat', {
     example: true,
     history: [{ question: mockComputerQuestions[0], status: 'timeout' }],
-  }));
-  for (const button of view.querySelectorAll('[data-back]')) button.addEventListener('click', onBack);
+  }), { signal });
+  for (const button of view.querySelectorAll('[data-back]')) button.addEventListener('click', onBack, { signal });
 
   start();
-  return () => {
-    disposed = true;
-    clearInterval(clockTimer);
-    effects.dispose();
-    skillMotion.clear();
-    result.dispose();
-    records.length = 0;
-    if (skillDialog.open) skillDialog.close();
-    view.hidden = true;
-    view.replaceChildren();
-    document.body.classList.remove('in-arena');
-  };
 }

@@ -250,12 +250,18 @@ async function openArena() {
   const request = ++arenaRequest;
   try {
     await withBusyButton(arena, '競技場載入中…', async () => {
-      const { openBattle, prepareBattleArt } = await import('../battle.js');
+      const { openBattle, createBattleResult, prepareBattleArt } = await import('../battle.js');
       await prepareBattleArt();
       if (request !== arenaRequest || user !== profile || baseView.hidden) return;
-      mountBattle(openBattle, profile, questions);
       clearRobotGreetings(baseView);
       baseView.hidden = true;
+      try {
+        mountBattle(openBattle, createBattleResult, profile, questions);
+      } catch (error) {
+        baseView.hidden = false;
+        audio.setScene('base');
+        throw error;
+      }
     });
   } catch {
     if (request === arenaRequest && !baseView.hidden) {
@@ -264,7 +270,7 @@ async function openArena() {
   }
 }
 
-function mountBattle(openBattle, profile, items) {
+function mountBattle(openBattle, createBattleResult, profile, items) {
   const returnToBase = () => {
     arenaRequest += 1;
     closeBattle?.();
@@ -274,10 +280,8 @@ function mountBattle(openBattle, profile, items) {
     audio.play('back');
     arena.focus();
   };
-  closeBattle = openBattle(battleView, {
-    profile,
-    robot: robotPreview || profile,
-    questions: items,
+  let closeArena;
+  const result = createBattleResult(byId('battle-result-view'), {
     onBack: returnToBase,
     onLearn() {
       returnToBase();
@@ -294,10 +298,34 @@ function mountBattle(openBattle, profile, items) {
       if (!canStartBattle(count)) {
         return `還需要 ${ARENA_REQUIRED - count} 題才能開戰。可以先繼續學習！`;
       }
-      closeBattle?.();
-      mountBattle(openBattle, profile, refreshed);
+      closeArena?.();
+      closeArena = null;
+      try {
+        closeArena = startArena(refreshed);
+      } catch (error) {
+        audio.setScene('result');
+        throw error;
+      }
+      result.close();
     },
   });
+  const startArena = (bank) => openBattle(battleView, {
+    profile,
+    robot: robotPreview || profile,
+    questions: bank,
+    result,
+    onBack: returnToBase,
+  });
+  try {
+    closeArena = startArena(items);
+  } catch (error) {
+    result.dispose();
+    throw error;
+  }
+  closeBattle = () => {
+    closeArena?.();
+    result.dispose();
+  };
 }
 
 function renderRobot() {

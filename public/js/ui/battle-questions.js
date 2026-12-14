@@ -1,4 +1,5 @@
 import { PLAYER_QUESTION_ID_PATTERN } from '../battle-rules.js';
+import { normalizeSkillGrade } from './skill-card.js';
 
 export function getBattleQuestions(questions) {
   if (!Array.isArray(questions)) return [];
@@ -10,7 +11,7 @@ export function getBattleQuestions(questions) {
       typeof text !== 'string' || !text.trim() ||
       ![1, 2, 3, '1', '2', '3'].includes(difficulty)) continue;
 
-    available.set(questionId, question);
+    available.set(questionId, { ...question, grade: normalizeSkillGrade(question.grade) });
   }
   return [...available.values()];
 }
