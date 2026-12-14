@@ -7,6 +7,7 @@ import { getRobotCharacter } from './robot-catalog.js';
 import { formatRobotNickname } from './nickname-catalog.js';
 import { createCollection } from './collection.js';
 import { createWorkshop } from './workshop.js';
+import { getBattleQuestions } from './battle-questions.js';
 
 import { RULES, canStartBattle } from '../battle-rules.js';
 
@@ -126,7 +127,7 @@ function showBase(profile, { focus = false } = {}) {
 }
 
 function renderProgress() {
-  const count = questions?.length;
+  const count = questions === null ? undefined : getBattleQuestions(questions).length;
   const remaining = count === undefined ? undefined : Math.max(0, ARENA_REQUIRED - count);
   const unlocked = remaining === 0;
   if (count !== undefined) {
@@ -141,7 +142,7 @@ function renderProgress() {
     core.classList.toggle('is-charged', index < (count ?? 0));
   }
 
-  byId('learned-count').textContent = count === undefined ? unknownLabel : `題庫已載入 ${count} 題`;
+  byId('learned-count').textContent = count === undefined ? unknownLabel : `題庫已載入 ${questions.length} 題`;
   byId('progress-count').textContent = count === undefined
     ? `— / ${ARENA_REQUIRED}`
     : `${Math.min(count, ARENA_REQUIRED)} / ${ARENA_REQUIRED}`;
@@ -164,20 +165,23 @@ function renderProgress() {
   byId('retry-questions').hidden = !failed;
 }
 
-async function loadQuestions() {
+async function loadQuestions({ canApply } = {}) {
   const request = ++questionRequest;
-  questions = null;
-  questionStatus = 'loading';
-  renderProgress();
-  if (activeScene === collectionView) collection.render(questions, questionStatus);
+  if (!canApply) {
+    questions = null;
+    questionStatus = 'loading';
+    renderProgress();
+    if (activeScene === collectionView) collection.render(questions, questionStatus);
+  }
+  const isCurrent = () => request === questionRequest && (!canApply || canApply());
   try {
     const result = await api.listMyQuestions();
-    if (request !== questionRequest) return;
+    if (!isCurrent()) return;
     if (!Array.isArray(result)) throw new Error('題庫格式不正確');
     questions = result;
     questionStatus = 'ready';
   } catch {
-    if (request !== questionRequest) return;
+    if (!isCurrent() || canApply) return;
     questionStatus = 'error';
   }
   renderProgress();
@@ -235,8 +239,9 @@ async function openArena() {
     openDialog('arena', '競技場', createNotice(message, { error: failed }));
     return;
   }
-  const remaining = ARENA_REQUIRED - questions.length;
-  if (!canStartBattle(questions.length)) {
+  const count = getBattleQuestions(questions).length;
+  const remaining = ARENA_REQUIRED - count;
+  if (!canStartBattle(count)) {
     const message = `再學會 ${remaining} 題就能解鎖！可以先從「開始學習」出發。`;
     openDialog('arena', '競技場', createNotice(message));
     return;
@@ -245,12 +250,18 @@ async function openArena() {
   const request = ++arenaRequest;
   try {
     await withBusyButton(arena, '競技場載入中…', async () => {
-      const { openBattle, prepareBattleArt } = await import('../battle.js');
+      const { openBattle, createBattleResult, prepareBattleArt } = await import('../battle.js');
       await prepareBattleArt();
       if (request !== arenaRequest || user !== profile || baseView.hidden) return;
-      mountBattle(openBattle, profile, questions);
       clearRobotGreetings(baseView);
       baseView.hidden = true;
+      try {
+        mountBattle(openBattle, createBattleResult, profile, questions);
+      } catch (error) {
+        baseView.hidden = false;
+        audio.setScene('base');
+        throw error;
+      }
     });
   } catch {
     if (request === arenaRequest && !baseView.hidden) {
@@ -259,7 +270,7 @@ async function openArena() {
   }
 }
 
-function mountBattle(openBattle, profile, items) {
+function mountBattle(openBattle, createBattleResult, profile, items) {
   const returnToBase = () => {
     arenaRequest += 1;
     closeBattle?.();
@@ -269,10 +280,8 @@ function mountBattle(openBattle, profile, items) {
     audio.play('back');
     arena.focus();
   };
-  closeBattle = openBattle(battleView, {
-    profile,
-    robot: robotPreview || profile,
-    questions: items,
+  let closeArena;
+  const result = createBattleResult(byId('battle-result-view'), {
     onBack: returnToBase,
     onLearn() {
       returnToBase();
@@ -280,16 +289,43 @@ function mountBattle(openBattle, profile, items) {
     },
     async onReplay() {
       const request = ++arenaRequest;
-      const refreshed = await loadQuestions();
-      if (request !== arenaRequest || user !== profile) return;
+      const session = loginSession;
+      const canApply = () => request === arenaRequest && loginSession === session && user === profile;
+      const refreshed = await loadQuestions({ canApply });
+      if (!canApply()) return;
       if (!Array.isArray(refreshed)) return '目前無法更新題庫。請再試一次，或返回基地。';
-      if (!canStartBattle(refreshed.length)) {
-        return `還需要 ${ARENA_REQUIRED - refreshed.length} 題才能開戰。可以先繼續學習！`;
+      const count = getBattleQuestions(refreshed).length;
+      if (!canStartBattle(count)) {
+        return `還需要 ${ARENA_REQUIRED - count} 題才能開戰。可以先繼續學習！`;
       }
-      closeBattle?.();
-      mountBattle(openBattle, profile, refreshed);
+      closeArena?.();
+      closeArena = null;
+      try {
+        closeArena = startArena(refreshed);
+      } catch (error) {
+        audio.setScene('result');
+        throw error;
+      }
+      result.close();
     },
   });
+  const startArena = (bank) => openBattle(battleView, {
+    profile,
+    robot: robotPreview || profile,
+    questions: bank,
+    result,
+    onBack: returnToBase,
+  });
+  try {
+    closeArena = startArena(items);
+  } catch (error) {
+    result.dispose();
+    throw error;
+  }
+  closeBattle = () => {
+    closeArena?.();
+    result.dispose();
+  };
 }
 
 function renderRobot() {
@@ -392,7 +428,7 @@ async function openLearning() {
 byId('learn').addEventListener('click', openLearning);
 byId('questions').addEventListener('click', openQuestions);
 function warmArena() {
-  if (!user || baseView.hidden || !canStartBattle(questions?.length)) return;
+  if (!user || baseView.hidden || !canStartBattle(getBattleQuestions(questions).length)) return;
   void import('../battle.js').then(({ prepareBattleArt }) => prepareBattleArt()).catch(() => {});
 }
 

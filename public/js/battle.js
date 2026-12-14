@@ -6,9 +6,9 @@ import { formatRobotNickname } from './ui/nickname-catalog.js';
 import { audio } from './ui/audio-manager.js';
 import { withBusyButton } from './ui/components.js';
 import { createBattleEffects, prepareBattleEffects } from './ui/battle-effects.js';
-import { createBattleResult } from './ui/battle-result.js';
 import { applySkillFrame, makeText, skillContents } from './ui/skill-card.js';
 import { createSkillMotion } from './ui/skill-motion.js';
+import { getBattleQuestions } from './ui/battle-questions.js';
 import * as rules from './battle-rules.js';
 
 const phaseLabels = {
@@ -33,6 +33,8 @@ export function prepareBattleArt() {
   return battleArt;
 }
 
+export { createBattleResult } from './ui/battle-result.js';
+
 function createHealthDisplay(bar, value) {
   const segments = Array.from({ length: rules.RULES.MAX_HP }, () => makeText('span', 'health-segment', ''));
   bar.replaceChildren(...segments);
@@ -46,22 +48,61 @@ function createHealthDisplay(bar, value) {
   };
 }
 
-export function openBattle(view, { profile, robot, questions, onReplay, onBack, onLearn }) {
+export function openBattle(view, options) {
+  let dispose;
+  try {
+    initializeBattle(view, options, (cleanup) => { dispose = cleanup; });
+    return dispose;
+  } catch (error) {
+    dispose?.();
+    throw error;
+  }
+}
+
+function initializeBattle(view, { profile, robot, questions: bank, result, onBack }, registerDispose) {
   const { COMPUTER: computer, PHASE } = rules;
   const player = profile.uid;
-  if (!rules.canStartBattle(questions.length)) throw new Error('題庫題數不足');
-  let state = rules.createBattle(player);
+  const questions = getBattleQuestions(bank);
+  let state = rules.createBattle(player, { questionIds: questions.map(({ questionId }) => questionId) });
+  // 學生先出題，每組包含學生與電腦各一回合。這個上限僅供 HUD 顯示。
+  const roundLimit = Math.min(rules.RULES.MAX_ROUNDS, state.playerQuestionIds.length * 2);
+  const listeners = new AbortController();
+  const { signal } = listeners;
+  let effects;
+  let skillMotion;
+  let skillDialog;
+  let phaseAnimation;
+  let disposed = false;
+  let clockTimer;
+  const records = [];
+  registerDispose(() => {
+    if (disposed) return;
+    disposed = true;
+    view.hidden = true;
+    clearInterval(clockTimer);
+    listeners.abort();
+    phaseAnimation?.cancel();
+    effects?.dispose();
+    skillMotion?.clear();
+    records.length = 0;
+    if (skillDialog?.open) skillDialog.close();
+    view.replaceChildren();
+    delete view.dataset.phase;
+    delete view.dataset.attacker;
+    document.body.classList.remove('in-arena');
+  });
   const template = document.getElementById('battle-template');
   view.replaceChildren(template.content.cloneNode(true));
-  view.hidden = false;
   const previewTools = view.querySelector('.preview-tools');
   previewTools.hidden = !MOCK_MODE;
   view.querySelector('.preview-tag').textContent = MOCK_MODE ? '假資料對戰' : '對電腦挑戰';
-  document.body.classList.add('in-arena');
 
   const el = (name) => view.querySelector(`[data-${name}]`);
+  const roundLabel = el('round');
+  const roundSegments = Array.from({ length: roundLimit }, () => document.createElement('span'));
+  el('round-segments').replaceChildren(...roundSegments);
   const arena = view.querySelector('.battle-grid');
-  const effects = createBattleEffects(arena, {
+  effects = createBattleEffects(arena, {
     select: el('effect-setting'),
     note: view.querySelector('#battle-motion-note'),
   });
@@ -69,24 +110,16 @@ export function openBattle(view, { profile, robot, questions, onReplay, onBack, 
   const questionPanel = view.querySelector('.battle-center');
   const form = view.querySelector('.answer-form');
   form.elements.answer.maxLength = 30;
-  const skillDialog = view.querySelector('.battle-skill-detail');
-  const result = createBattleResult(document.getElementById('battle-result-view'), {
-    onReplay,
-    onBack,
-    onLearn,
-  });
+  skillDialog = view.querySelector('.battle-skill-detail');
   const playerHealth = createHealthDisplay(el('player-hp'), el('player-value'));
   const computerHealth = createHealthDisplay(el('computer-hp'), el('computer-value'));
   const playerName = formatRobotNickname(robot.robotName);
   const reducedMotion = matchMedia('(prefers-reduced-motion: reduce)');
-  let disposed = false;
-  let clockTimer;
   let visibleHp;
   let selectedQuestion;
   let previewCard;
-  const skillMotion = createSkillMotion('skill-battle');
+  skillMotion = createSkillMotion('skill-battle');
   let pending = false;
-  const records = [];
 
   el('player-name').textContent = playerName;
   el('player-character').textContent = getRobotCharacter(robot.robotId).label;
@@ -118,11 +151,11 @@ export function openBattle(view, { profile, robot, questions, onReplay, onBack, 
         card.dataset.preview = 'true';
         skillMotion.play(skillDialog, 'select');
       }
-    });
+    }, { signal });
     const use = makeText('button', 'button button-primary', '出題');
     use.type = 'button';
     use.dataset.audioCue = 'none';
-    use.addEventListener('click', () => displayPlayerAttack(question, card));
+    use.addEventListener('click', () => displayPlayerAttack(question, card), { signal });
     actions.append(details, use);
     card.append(face, status, actions);
     return { card, question, status, use };
@@ -136,7 +169,7 @@ export function openBattle(view, { profile, robot, questions, onReplay, onBack, 
   }
   skillDialog.addEventListener('close', () => {
     if (!skillDialog.open) clearSkillPreview();
-  });
+  }, { signal });
 
   function showHealth() {
     playerHealth(visibleHp[player]);
@@ -161,13 +194,18 @@ export function openBattle(view, { profile, robot, questions, onReplay, onBack, 
     showHealth();
     view.dataset.attacker = presentation.attacker === player ? 'player' : 'computer';
     view.dataset.phase = phase;
-    el('round').textContent = `第 ${presentation.round} 回合`;
+    const round = Math.min(presentation.round, roundLimit);
+    roundLabel.textContent = `ROUND ${String(round).padStart(2, '0')} / ${String(roundLimit).padStart(2, '0')}`;
+    roundSegments.forEach((segment, index) => {
+      segment.dataset.progress = index + 1 === round ? 'current' : index < round ? 'complete' : 'upcoming';
+    });
     const phaseLabel = el('phase-label');
     if (phaseLabel.textContent !== phaseLabels[phase]) {
       if (phase === 'choose' || phase === 'handoff' || phase === 'answer') audio.play('turn', 'battle');
       phaseLabel.textContent = phaseLabels[phase];
       if (!reducedMotion.matches) {
-        phaseLabel.animate([{ opacity: .45, translate: '0 3px' }, { opacity: 1, translate: '0 0' }],
+        phaseAnimation?.cancel();
+        phaseAnimation = phaseLabel.animate([{ opacity: .45, translate: '0 3px' }, { opacity: 1, translate: '0 0' }],
           { duration: 240, easing: 'ease-out' });
       }
     }
@@ -179,8 +217,9 @@ export function openBattle(view, { profile, robot, questions, onReplay, onBack, 
     skills.hidden = phase !== 'choose' && phase !== 'handoff' && phase !== 'perform';
     el('next-turn').hidden = phase !== 'handoff';
     updateClock();
+    const available = new Set(rules.unusedQuestions(state, questions));
     for (const { card, question, status, use } of skillCards) {
-      const used = state.usedQuestionIds.includes(question.questionId);
+      const used = !available.has(question);
       const selected = question.questionId === selectedQuestion;
       card.dataset.used = String(used);
       card.dataset.selected = String(selected);
@@ -204,7 +243,7 @@ export function openBattle(view, { profile, robot, questions, onReplay, onBack, 
 
   function displayPlayerAttack(question, card) {
     if (state.phase !== PHASE.CHOOSING || view.dataset.phase !== 'choose' ||
-      pending || state.usedQuestionIds.includes(question.questionId)) return;
+      pending || !rules.unusedQuestions(state, questions).includes(question)) return;
     if (rules.isTimeUp(state)) {
       updateClock();
       return;
@@ -217,14 +256,14 @@ export function openBattle(view, { profile, robot, questions, onReplay, onBack, 
 
   el('next-turn').addEventListener('click', () => {
     if (view.dataset.phase === 'handoff') void loadComputerQuestion();
-  });
+  }, { signal });
 
   form.addEventListener('submit', (event) => {
     event.preventDefault();
     const answer = form.elements.answer.value.trim();
     const button = form.querySelector('button');
     if (answer && !button.disabled && !form.hidden) void submitAnswer(answer, button);
-  });
+  }, { signal });
 
   function stopBattle(message) {
     clearInterval(clockTimer);
@@ -238,13 +277,14 @@ export function openBattle(view, { profile, robot, questions, onReplay, onBack, 
     pending = true;
     render('正在取得電腦的題目…', 'loading');
     try {
-      const question = await api.computerAttack(current.usedQuestionIds);
+      const usedByComputer = current.usedQuestionIdsBy[computer];
+      const question = await api.computerAttack(usedByComputer);
       if (disposed || view.hidden || state !== current) return;
       // 共用 API 在本機遇到 404 會回傳展示題目，正式流程不得使用該備援。
       if (!MOCK_MODE && mockComputerQuestions.some(({ questionId }) => questionId === question?.questionId)) {
         throw new Error('本機對戰 API 未提供正式題目');
       }
-      if (current.usedQuestionIds.includes(question?.questionId)) {
+      if (usedByComputer.includes(question?.questionId)) {
         stopBattle('電腦沒有未使用的題目。請返回基地。');
         return;
       }
@@ -338,12 +378,14 @@ export function openBattle(view, { profile, robot, questions, onReplay, onBack, 
   function showResult(outcome, { example = false, history = [] } = {}) {
     if (view.hidden || (example ? !MOCK_MODE : state.phase !== PHASE.FINISHED)) return;
     clearInterval(clockTimer);
+    phaseAnimation?.cancel();
     effects.clear();
     skillMotion.clear();
     view.hidden = true;
     document.body.classList.remove('in-arena');
     result.open({
       outcome,
+      endReason: example ? undefined : state.endReason,
       robot,
       example,
       mockMode: MOCK_MODE,
@@ -355,25 +397,13 @@ export function openBattle(view, { profile, robot, questions, onReplay, onBack, 
   }
 
   for (const button of view.querySelectorAll('button[data-result]')) {
-    button.addEventListener('click', () => showResult(button.dataset.result, { example: true }));
+    button.addEventListener('click', () => showResult(button.dataset.result, { example: true }), { signal });
   }
   el('timeout-example').addEventListener('click', () => showResult('defeat', {
     example: true,
     history: [{ question: mockComputerQuestions[0], status: 'timeout' }],
-  }));
-  for (const button of view.querySelectorAll('[data-back]')) button.addEventListener('click', onBack);
+  }), { signal });
+  for (const button of view.querySelectorAll('[data-back]')) button.addEventListener('click', onBack, { signal });
 
   start();
-  return () => {
-    disposed = true;
-    clearInterval(clockTimer);
-    effects.dispose();
-    skillMotion.clear();
-    result.dispose();
-    records.length = 0;
-    if (skillDialog.open) skillDialog.close();
-    view.hidden = true;
-    view.replaceChildren();
-    document.body.classList.remove('in-arena');
-  };
 }

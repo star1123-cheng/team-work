@@ -54,6 +54,15 @@ body.in-result {
 .result-heading h1 { color: var(--text); font-size: clamp(1.5rem, 3vw, 2.6rem); margin-top: var(--space-2); }
 .result-heading h1:focus { outline: none; }
 .result-heading p { color: var(--result-accent); margin-top: var(--space-2); font-size: clamp(.97rem, 1.4vw, 1.22rem); font-weight: 850; }
+.result-heading .result-reason {
+  display: inline-block;
+  max-width: 100%;
+  padding: var(--space-1) var(--space-3);
+  border-inline-start: 3px solid var(--result-accent);
+  background: var(--result-panel);
+  color: var(--text);
+  overflow-wrap: anywhere;
+}
 .result-stage {
   position: relative;
   display: grid;

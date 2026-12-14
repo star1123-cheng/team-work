@@ -3,6 +3,7 @@ import { getRobotCharacter } from './robot-catalog.js';
 import { formatRobotNickname } from './nickname-catalog.js';
 import { audio } from './audio-manager.js';
 import { applySkillFrame, makeText, skillContents } from './skill-card.js';
+import { END_REASON } from '../battle-rules.js';
 
 const outcomes = {
   victory: {
@@ -29,6 +30,23 @@ const statusLabels = {
   timeout: '作答超時',
   unanswered: '尚未作答',
 };
+
+const resultReasons = new Map([
+  [END_REASON.KNOCKOUT, {
+    victory: '成功擊敗對手機器人！',
+    defeat: '你的機器人能量已耗盡！',
+  }],
+  [END_REASON.OUT_OF_QUESTIONS, {
+    victory: '技能使用完畢，你的剩餘血量較高！',
+    defeat: '技能使用完畢，對手的剩餘血量較高。',
+    draw: '技能使用完畢，雙方剩餘血量相同。',
+  }],
+  [END_REASON.MAX_ROUNDS, {
+    victory: '對戰回合結束，你的剩餘血量較高！',
+    defeat: '對戰回合結束，對手的剩餘血量較高。',
+    draw: '對戰回合結束，雙方剩餘血量相同。',
+  }],
+]);
 
 function renderRecord({ question, status, answer }) {
   const item = document.createElement('li');
@@ -63,7 +81,7 @@ export function createBattleResult(view, { onReplay, onBack, onLearn }) {
     lock.textContent = message;
   }
 
-  replay.addEventListener('click', async () => {
+  async function replayBattle() {
     if (view.hidden || replay.disabled) return;
     replay.disabled = true;
     showReplayNotice('正在更新題庫…');
@@ -76,15 +94,24 @@ export function createBattleResult(view, { onReplay, onBack, onLearn }) {
     if (events.signal.aborted || view.hidden) return;
     showReplayNotice(message ?? '');
     replay.disabled = false;
-  }, { signal: events.signal });
+  }
 
-  back.addEventListener('click', onBack, { signal: events.signal });
-  find('[data-result-learn]').addEventListener('click', onLearn, { signal: events.signal });
-  review.addEventListener('click', () => {
+  function reviewBattle() {
     details.open = true;
     const item = list.querySelector('[data-status="incorrect"]') || list.querySelector('[data-status="timeout"]');
     item?.focus();
-  }, { signal: events.signal });
+  }
+
+  const { signal } = events;
+  try {
+    replay.addEventListener('click', replayBattle, { signal });
+    back.addEventListener('click', onBack, { signal });
+    find('[data-result-learn]').addEventListener('click', onLearn, { signal });
+    review.addEventListener('click', reviewBattle, { signal });
+  } catch (error) {
+    events.abort();
+    throw error;
+  }
 
   function close() {
     view.hidden = true;
@@ -97,7 +124,7 @@ export function createBattleResult(view, { onReplay, onBack, onLearn }) {
   }
 
   return {
-    open({ outcome, robot, records, round, motion, example, mockMode, health }) {
+    open({ outcome, endReason, robot, records, round, motion, example, mockMode, health }) {
       const theme = outcomes[outcome];
       view.dataset.outcome = outcome;
       view.dataset.motion = motion;
@@ -105,6 +132,7 @@ export function createBattleResult(view, { onReplay, onBack, onLearn }) {
         : mockMode ? '假資料對戰' : '對電腦挑戰';
       find('[data-result-word]').textContent = theme.word;
       find('#result-title').textContent = theme.title;
+      find('[data-result-reason]').textContent = resultReasons.get(endReason)?.[outcome] ?? '對戰結束';
       find('[data-result-copy]').textContent = theme.copy;
       const art = find('[data-result-art]');
       art.hidden = !theme.art;

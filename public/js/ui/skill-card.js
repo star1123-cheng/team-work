@@ -1,5 +1,9 @@
 const difficultyLabels = { 1: '基礎', 2: '進階', 3: '挑戰' };
 
+export function normalizeSkillGrade(grade) {
+  return Number.isInteger(grade) && grade >= 1 && grade <= 6 ? grade : null;
+}
+
 export function makeText(tag, className, text) {
   const element = document.createElement(tag);
   element.className = className;
@@ -57,13 +61,15 @@ export function skillContents(question) {
   const labels = makeText('span', 'skill-labels', '');
   labels.append(makeText('strong', 'skill-title', SKILL_VISUALS[skill]),
     makeText('span', 'skill-unit', unit || '未標示單元'));
-  if (question.grade) labels.append(makeText('span', 'skill-grade', `${question.grade} 年級`));
-  if (difficultyLabels[question.difficulty]) {
-    const stars = makeText('span', 'skill-stars', '★'.repeat(question.difficulty));
-    stars.setAttribute('aria-label', `${question.difficulty} 星難度・${difficultyLabels[question.difficulty]}`);
+  const grade = normalizeSkillGrade(question.grade);
+  if (grade !== null) labels.append(makeText('span', 'skill-grade', `${grade} 年級`));
+  const difficulty = question.difficulty;
+  if ([1, 2, 3, '1', '2', '3'].includes(difficulty)) {
+    const stars = makeText('span', 'skill-stars', '★'.repeat(difficulty));
+    stars.setAttribute('aria-label', `${difficulty} 星難度・${difficultyLabels[difficulty]}`);
     labels.append(stars);
   }
   header.append(createSkillIcon(skill), labels);
-  fragment.append(header, makeText('span', 'skill-question', question.text));
+  fragment.append(header, makeText('span', 'skill-question', typeof question.text === 'string' ? question.text : ''));
   return fragment;
 }

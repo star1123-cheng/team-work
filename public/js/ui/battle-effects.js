@@ -32,6 +32,7 @@ export function createBattleEffects(stage, { select, note }) {
   const layer = stage.querySelector('.battle-effects');
   const camera = stage.querySelector('.battle-camera');
   const cue = stage.querySelector('.battle-cue');
+  if (!layer || !cue || !select || !note) throw new Error('競技場特效介面不完整');
   const rigs = new Map([...stage.querySelectorAll('[data-fighter]')]
     .map((fighter) => [fighter.dataset.fighter, fighter.querySelector('.fighter-rig')]));
   prepareBattleEffects();
@@ -125,10 +126,6 @@ export function createBattleEffects(stage, { select, note }) {
     setEffectSetting(select.value);
     syncMode();
   }
-  select.addEventListener('change', changeSetting);
-  motion.addEventListener('change', syncMode);
-  syncMode();
-
   const anchorMarkers = new Map([...rigs].map(([side, rig]) => {
     const marker = document.createElement('span');
     marker.className = 'fighter-effect-anchor';
@@ -337,6 +334,24 @@ export function createBattleEffects(stage, { select, note }) {
     run.at(duration, run.finish);
   }
 
+  function dispose() {
+    select.removeEventListener('change', changeSetting);
+    motion.removeEventListener('change', syncMode);
+    clearMotion();
+    clearCue();
+    audio.clearBattle();
+    anchorMarkers.forEach((marker) => marker.remove());
+  }
+
+  try {
+    select.addEventListener('change', changeSetting);
+    motion.addEventListener('change', syncMode);
+    syncMode();
+  } catch (error) {
+    dispose();
+    throw error;
+  }
+
   return {
     getMode,
     attack,
@@ -347,13 +362,6 @@ export function createBattleEffects(stage, { select, note }) {
       clearCue();
       audio.clearBattle();
     },
-    dispose() {
-      clearMotion();
-      clearCue();
-      audio.clearBattle();
-      select.removeEventListener('change', changeSetting);
-      motion.removeEventListener('change', syncMode);
-      anchorMarkers.forEach((marker) => marker.remove());
-    },
+    dispose,
   };
 }
