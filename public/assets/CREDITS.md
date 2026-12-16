@@ -20,6 +20,8 @@
 
 這些素材用於 TeachBot Arena 專案，使用時須遵守適用的 OpenAI 服務條款及相關第三方權利規範。原始 WebP 沿用於角色資料設定，角色與檔案對照見 [新角色素材說明](robots/README.md)。
 
+焚天赤龍競技場分層衍生素材 `robots/robot-dragon-body.webp`（768 × 653，125,570 位元組）與 `robots/robot-dragon-head.webp`（384 × 351，32,442 位元組），取自專案成員提供的赤龍關節原型身體與頭頸 PNG，等比例縮放並用 Edge Canvas 編碼為透明 WebP。兩檔專供龍息動畫，沿用上述素材的專案用途及權利規範。原始 PNG 保留在專案外，既有 `robot-dragon.webp` 繼續用於待機及降級呈現。
+
 第 13-1C-4 階段加入 `skills/skill-*.webp` 八款正式技能圖騰。TeachBot Arena 專案成員負責視覺規劃，使用 OpenAI ChatGPT 圖像生成功能逐張生成，挑選並確認最終版本後轉換為 WebP。成品從專案外的 `TeachBot-skill-icons-WebP/` 原樣匯入。素材使用須遵守適用的 [OpenAI 使用條款](https://openai.com/policies/terms-of-use/) 及相關第三方權利規範。檔名、用途及容量見 [圖片盤點與容量](ASSET-INVENTORY.md#第-13-1c-4-階段技能圖騰)。
 
 字型使用裝置的系統字型。

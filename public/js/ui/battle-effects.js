@@ -5,6 +5,7 @@ import { getEffectMode, getEffectSetting, setEffectSetting } from './effect-pref
 import { createBattleAnimation, warnBattleAnimation } from './battle-animation.js';
 import { getBattleAnimationTiming } from './battle-animation-presets.js';
 import { createThunderRenderer, isThunderArt } from './thunder-renderer.js';
+import { canRenderDragon, createDragonRenderer, prepareDragonArt } from './dragon-renderer.js';
 
 const effectFiles = {
   lightning: 'vfx-lightning.webp',
@@ -15,6 +16,8 @@ const effectFiles = {
 const warmedArt = new Map();
 
 export function prepareBattleEffects() {
+  // 選用角色素材在背景解碼，不加入競技場入口的必要素材清單。
+  prepareDragonArt();
   return Object.values(effectFiles).map((file) => {
     if (!warmedArt.has(file)) {
       const image = new Image();
@@ -273,13 +276,50 @@ export function createBattleEffects(stage, { select, note }) {
     ], 170);
   }
 
+  function dragonBreath(run, actor, to, timing) {
+    const reduced = run.mode === 'reduced';
+    const count = reduced ? 1 : run.mode === 'simple' ? 5 : 14;
+    let source = actor.anchor(timing.releaseMs);
+    let target = anchor(to);
+    let version = layoutVersion;
+    const flames = Array.from({ length: count },
+      () => place('effect-dragon-flame dragon-breath', source));
+    return (elapsed) => {
+      if (elapsed >= timing.impactMs) {
+        for (const flame of flames.splice(0)) flame.remove();
+        return;
+      }
+      if (version !== layoutVersion) {
+        source = actor.anchor(timing.releaseMs);
+        target = anchor(to);
+        version = layoutVersion;
+      }
+      const progress = (elapsed - timing.releaseMs) / (timing.impactMs - timing.releaseMs);
+      flames.forEach((flame, index) => {
+        const t = reduced ? 0 : Math.max(0, progress - index * .026);
+        const travel = t * t * (3 - 2 * t);
+        const arc = Math.sin(t * Math.PI) * Math.min(17, source.width * .08);
+        const curl = Math.sin(t * Math.PI) * Math.sin(index * .85 + progress * 15) * index * .33;
+        flame.style.left = `${source.x + (target.x - source.x) * travel}px`;
+        flame.style.top = `${source.y + (target.y - source.y) * travel - arc + curl}px`;
+        flame.style.scale = String(reduced ? .58 : 1 - index / (count * 1.6));
+        flame.style.opacity = String(reduced ? .7 : .92 - index / (count * 1.35));
+      });
+    };
+  }
+
   function renderAttack(run, kind, { from, to, landed, label }, timing, startAt, actor) {
     const origin = actor ? actor.anchor(startAt) : anchor(from);
     const direction = Math.sign(anchor(to).x - origin.x);
     let glow;
+    let coreGlow;
     if (startAt < timing.releaseMs) {
       announce('攻擊發動！');
       glow = charge(run, origin, kind, timing.releaseMs);
+      if (actor?.core && run.mode === 'full') {
+        coreGlow = place('effect-dragon-flame', actor.core(startAt));
+        run.animate(coreGlow, [{ opacity: 0 }, { opacity: .68, offset: .75 }, { opacity: 0 }], timing.releaseMs + 90);
+      }
     }
     if (!actor && startAt < timing.releaseMs && run.mode !== 'reduced') {
       const recoil = run.mode === 'full' ? 9 : 4;
@@ -302,8 +342,18 @@ export function createBattleEffects(stage, { select, note }) {
         glow.style.left = `${point.x}px`;
         glow.style.top = `${point.y}px`;
       }
+      if (coreGlow && elapsed < timing.releaseMs + 90) {
+        const point = actor.core(elapsed);
+        coreGlow.style.left = `${point.x}px`;
+        coreGlow.style.top = `${point.y}px`;
+      } else if (coreGlow) {
+        coreGlow.remove();
+        coreGlow = null;
+      }
       if (elapsed >= timing.releaseMs && elapsed < timing.impactMs) {
-        flight ??= projectile(run, kind, from, to, timing, actor?.anchor);
+        flight ??= actor?.core
+          ? dragonBreath(run, actor, to, timing)
+          : projectile(run, kind, from, to, timing, actor?.anchor);
       }
       flight?.(elapsed);
       followShield?.(elapsed - timing.impactMs);
@@ -390,16 +440,19 @@ export function createBattleEffects(stage, { select, note }) {
       }
     };
     const classic = renderer((run, elapsed) => renderAttack(run, kind, { from, to, landed, label }, timing, elapsed));
-    let thunder;
-    if (isThunderArt(art)) {
+    const dragon = art.dataset.robotId === 'dragon';
+    let character;
+    if ((dragon && canRenderDragon(mode)) || isThunderArt(art)) {
       try {
         // 在共用時鐘啟動前上傳貼圖，避免第一幀跳過蓄力。
-        const actor = createThunderRenderer({
+        const createActor = dragon ? createDragonRenderer : createThunderRenderer;
+        const actor = createActor({
           art, layer, target: () => anchor(to), mode, timing, getLayoutVersion: () => layoutVersion,
         });
-        thunder = renderer((run, elapsed) => renderAttack(run, 'lightning', { from, to, landed, label }, timing, elapsed, actor), actor);
+        character = renderer((run, elapsed) => renderAttack(run, dragon ? 'impact' : 'lightning',
+          { from, to, landed, label }, timing, elapsed, actor), actor);
       } catch (error) {
-        warnBattleAnimation('雷霆專屬動畫準備失敗，沿用通用演出', error);
+        warnBattleAnimation('角色專屬動畫準備失敗，沿用通用演出', error);
       }
     }
     const minimal = renderer(() => {
@@ -413,7 +466,7 @@ export function createBattleEffects(stage, { select, note }) {
     audio.play(`${kind}Charge`, 'battle');
     timeline.play({
       timing,
-      renderers: [...timeline.prepare(thunder, classic), minimal],
+      renderers: [...timeline.prepare(character, classic), minimal],
       onRelease: () => audio.play(`${kind}Launch`, 'battle'),
       onImpact() {
         if (landed) {

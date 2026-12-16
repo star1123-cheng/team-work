@@ -169,6 +169,19 @@
 /* 翻轉只作用在立繪的 scale，待機 transform 與外層 rig 的攻擊位移各自獨立。 */
 .fighter-art[data-mirrored="true"] { scale: -1 1; }
 .thunder-mesh { position: absolute; pointer-events: none; visibility: hidden; }
+.dragon-layered-art { position: absolute; pointer-events: none; visibility: hidden; }
+.dragon-pose { position: absolute; inset: 0; transform-origin: 50% 98%; }
+.dragon-pose img { position: absolute; display: block; }
+.dragon-torso, .dragon-neck-guard { inset: 0; width: 100%; }
+/* 將原型的 300 px 頸甲遮罩換算為立繪百分比。 */
+.dragon-torso { clip-path: polygon(0 0, 20% 0, 20% 37.65%, 21.67% 41.57%, 25% 43.14%, 29.33% 41.57%, 33% 38.43%, 33% 0, 100% 0, 100% 100%, 0 100%); }
+.dragon-neck-guard { clip-path: polygon(19% 45.10%, 21.67% 42.35%, 24% 44.31%, 26.33% 42.35%, 31.33% 40%, 33% 44.71%, 30% 49.41%, 26% 53.73%, 21.33% 51.76%, 18.33% 48.63%); }
+.arena-effect.effect-dragon-flame {
+  width: clamp(1.7rem, 9%, 5rem);
+  aspect-ratio: 1;
+  border-radius: 50%;
+  background: radial-gradient(circle, var(--arena-ember-core), var(--arena-ember-glow) 39%, transparent 70%);
+}
 .effect-lightning.thunder-bolt-reduced { width: clamp(2rem, 13%, 6rem); }
 .fighter-computer .fighter-art { animation-delay: -1.7s; }
 .battle-effects { position: absolute; inset: 0; z-index: 2; overflow: hidden; pointer-events: none; }
