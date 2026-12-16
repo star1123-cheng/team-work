@@ -4,6 +4,7 @@ import { audio } from './audio-manager.js';
 import { getEffectMode, getEffectSetting, setEffectSetting } from './effect-preferences.js';
 import { createBattleAnimation, warnBattleAnimation } from './battle-animation.js';
 import { getBattleAnimationTiming } from './battle-animation-presets.js';
+import { createThunderRenderer, isThunderArt } from './thunder-renderer.js';
 
 const effectFiles = {
   lightning: 'vfx-lightning.webp',
@@ -197,22 +198,33 @@ export function createBattleEffects(stage, { select, note }) {
       const shade = place('effect-shade', startPoint);
       run.animate(shade, [{ opacity: 0 }, { opacity: .6, offset: .55 }, { opacity: 0 }], launch + 180);
     }
+    return glow;
   }
 
-  function projectile(run, kind, from, to, timing) {
-    let origin = anchor(from);
+  function projectile(run, kind, from, to, timing, fist) {
+    const startPoint = () => fist ? fist(timing.releaseMs) : anchor(from);
+    let origin = startPoint();
     let target = anchor(to);
     let version = layoutVersion;
-    const direction = Math.sign(target.x - origin.x);
+    let direction = Math.sign(target.x - origin.x);
     const duration = timing.impactMs - timing.releaseMs;
-    const bolt = kind === 'lightning'
-      ? sprite(kind, run.mode === 'reduced' ? target : origin, to)
-      : place('effect-orb', run.mode === 'reduced' ? target : origin);
-    bolt.style.setProperty('--direction', String(direction));
     const reduced = run.mode === 'reduced';
+    const stationaryPoint = () => fist ? origin : target;
+    const bolt = kind === 'lightning'
+      ? sprite(kind, reduced ? stationaryPoint() : origin, to)
+      : place('effect-orb', reduced ? stationaryPoint() : origin);
+    if (fist) bolt.classList.add('thunder-bolt');
+    if (fist && run.mode === 'reduced') bolt.classList.add('thunder-bolt-reduced');
+    function orientBolt() {
+      bolt.style.setProperty('--direction', String(direction));
+      bolt.classList.toggle('thunder-bolt-mirrored', Boolean(fist) && direction < 0);
+    }
+    orientBolt();
+    const speedLines = [];
     if (run.mode === 'full') {
       for (const offset of [-28, 15]) {
         const line = place('effect-speed', { x: origin.x, y: origin.y + offset });
+        speedLines.push(line);
         line.style.setProperty('--direction', String(direction));
         run.animate(line, [
           { opacity: 0, transform: 'translateX(0)' },
@@ -227,13 +239,21 @@ export function createBattleEffects(stage, { select, note }) {
         return;
       }
       if (version !== layoutVersion) {
-        origin = anchor(from);
+        origin = startPoint();
         target = anchor(to);
+        direction = Math.sign(target.x - origin.x);
+        orientBolt();
+        // 速度線的 Web Animation 使用舊舞台座標，重排後移除該批裝飾。
+        for (const line of speedLines.splice(0)) line.remove();
         version = layoutVersion;
       }
       const progress = ((elapsed - timing.releaseMs) / duration) ** 2;
-      bolt.style.left = `${reduced ? target.x : origin.x + (target.x - origin.x) * progress}px`;
-      bolt.style.top = `${reduced ? target.y : origin.y + (target.y - origin.y) * progress}px`;
+      const point = reduced ? stationaryPoint() : {
+        x: origin.x + (target.x - origin.x) * progress,
+        y: origin.y + (target.y - origin.y) * progress,
+      };
+      bolt.style.left = `${point.x}px`;
+      bolt.style.top = `${point.y}px`;
     };
   }
 
@@ -253,14 +273,15 @@ export function createBattleEffects(stage, { select, note }) {
     ], 170);
   }
 
-  function renderAttack(run, kind, { from, to, landed, label }, timing, startAt) {
-    const origin = anchor(from);
+  function renderAttack(run, kind, { from, to, landed, label }, timing, startAt, actor) {
+    const origin = actor ? actor.anchor(startAt) : anchor(from);
     const direction = Math.sign(anchor(to).x - origin.x);
+    let glow;
     if (startAt < timing.releaseMs) {
       announce('攻擊發動！');
-      charge(run, origin, kind, timing.releaseMs);
+      glow = charge(run, origin, kind, timing.releaseMs);
     }
-    if (startAt < timing.releaseMs && run.mode !== 'reduced') {
+    if (!actor && startAt < timing.releaseMs && run.mode !== 'reduced') {
       const recoil = run.mode === 'full' ? 9 : 4;
       const lunge = run.mode === 'full' ? 20 : 8;
       run.animate(rigs.get(from), [
@@ -275,8 +296,14 @@ export function createBattleEffects(stage, { select, note }) {
     let followShield;
     return (elapsed) => {
       if (elapsed >= timing.durationMs) return;
+      actor?.render(elapsed);
+      if (glow && actor && elapsed < timing.releaseMs) {
+        const point = actor.anchor(elapsed);
+        glow.style.left = `${point.x}px`;
+        glow.style.top = `${point.y}px`;
+      }
       if (elapsed >= timing.releaseMs && elapsed < timing.impactMs) {
-        flight ??= projectile(run, kind, from, to, timing);
+        flight ??= projectile(run, kind, from, to, timing, actor?.anchor);
       }
       flight?.(elapsed);
       followShield?.(elapsed - timing.impactMs);
@@ -345,16 +372,36 @@ export function createBattleEffects(stage, { select, note }) {
     audio.clearBattle();
     const mode = getMode();
     const timing = getBattleAnimationTiming(mode);
-    const renderer = (setup) => (elapsed) => {
+    const art = rigs.get(from).querySelector('.fighter-art');
+    const renderer = (setup, actor) => (elapsed) => {
       const run = start(kind, mode);
+      const dispose = () => {
+        try {
+          actor?.dispose();
+        } finally {
+          clearMotion();
+        }
+      };
       try {
-        return { render: setup(run, elapsed), dispose: clearMotion };
+        return { render: setup(run, elapsed, actor), dispose };
       } catch (error) {
-        clearMotion();
+        dispose();
         throw error;
       }
     };
     const classic = renderer((run, elapsed) => renderAttack(run, kind, { from, to, landed, label }, timing, elapsed));
+    let thunder;
+    if (isThunderArt(art)) {
+      try {
+        // 在共用時鐘啟動前上傳貼圖，避免第一幀跳過蓄力。
+        const actor = createThunderRenderer({
+          art, layer, target: () => anchor(to), mode, timing, getLayoutVersion: () => layoutVersion,
+        });
+        thunder = renderer((run, elapsed) => renderAttack(run, 'lightning', { from, to, landed, label }, timing, elapsed, actor), actor);
+      } catch (error) {
+        warnBattleAnimation('雷霆專屬動畫準備失敗，沿用通用演出', error);
+      }
+    }
     const minimal = renderer(() => {
       let contact;
       return (elapsed) => {
@@ -366,7 +413,7 @@ export function createBattleEffects(stage, { select, note }) {
     audio.play(`${kind}Charge`, 'battle');
     timeline.play({
       timing,
-      renderers: timeline.prepare(classic, minimal),
+      renderers: [...timeline.prepare(thunder, classic), minimal],
       onRelease: () => audio.play(`${kind}Launch`, 'battle'),
       onImpact() {
         if (landed) {

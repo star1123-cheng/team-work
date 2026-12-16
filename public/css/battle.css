@@ -168,10 +168,15 @@
 }
 /* 翻轉只作用在立繪的 scale，待機 transform 與外層 rig 的攻擊位移各自獨立。 */
 .fighter-art[data-mirrored="true"] { scale: -1 1; }
+.thunder-mesh { position: absolute; pointer-events: none; visibility: hidden; }
+.effect-lightning.thunder-bolt-reduced { width: clamp(2rem, 13%, 6rem); }
 .fighter-computer .fighter-art { animation-delay: -1.7s; }
 .battle-effects { position: absolute; inset: 0; z-index: 2; overflow: hidden; pointer-events: none; }
 .arena-effect { position: absolute; width: min(41%, 22rem); height: auto; translate: -50% -50%; pointer-events: none; }
 .effect-lightning { scale: var(--direction, 1) 1; z-index: 2; }
+/* vfx-lightning.webp 為 768 × 432，發射亮心位於 (156, 298)。 */
+.effect-lightning.thunder-bolt { translate: -20.3125% -68.9815%; }
+.effect-lightning.thunder-bolt-mirrored { translate: -79.6875% -68.9815%; }
 .effect-impact, .effect-shield { z-index: 1; }
 .effect-correct { width: min(31%, 17rem); z-index: 2; }
 .effect-orb {
