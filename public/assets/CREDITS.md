@@ -26,4 +26,9 @@
 
 字型使用裝置的系統字型。
 
+星穹守望者的 `robots/robot-cosmic-v11-orbit.webp`（702 × 768，54,882 位元組）及 `robots/robot-cosmic-v11-pose.webp`（768 × 799，91,410 位元組）取自專案成員提供並驗收的《星穹光束 V11》原型內嵌 PNG。使用 Edge Canvas 等比例轉為透明 WebP，沿用上述專案用途及權利規範。原始待機立繪繼續使用 `robot-cosmic.webp`。
+
+- 星河圖層 SHA-256 `85f43a847e060ad7e5c46bedb0d1aac89dce0e4b6f468c9c8a05ef5ead759f91`
+- 側身圖層 SHA-256 `f0ff96006efd497493f1762a3581385c782fd6b2a04ba3c8aac0e0297948c2dc`
+
 遊戲音樂與音效使用為本專案原創撰寫的 Web Audio 合成配方。素材來源及後續替換方式見 [音訊說明](audio/README.md)。

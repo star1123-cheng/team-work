@@ -6,6 +6,7 @@ import { createBattleAnimation, warnBattleAnimation } from './battle-animation.j
 import { getBattleAnimationTiming } from './battle-animation-presets.js';
 import { createThunderRenderer, isThunderArt } from './thunder-renderer.js';
 import { canRenderDragon, createDragonRenderer, prepareDragonArt } from './dragon-renderer.js';
+import { canRenderCosmic, createCosmicRenderer, prepareCosmicArt } from './cosmic-renderer.js';
 
 const effectFiles = {
   lightning: 'vfx-lightning.webp',
@@ -29,7 +30,7 @@ export function prepareBattleEffects() {
 }
 
 /** 演出使用既有事件。回呼只用於呈現已確定的狀態與恢復操作。 */
-export function createBattleEffects(stage, { select, note }) {
+export function createBattleEffects(stage, { select, note, robotId }) {
   const layer = stage.querySelector('.battle-effects');
   const camera = stage.querySelector('.battle-camera');
   const cue = stage.querySelector('.battle-cue');
@@ -37,6 +38,7 @@ export function createBattleEffects(stage, { select, note }) {
   const rigs = new Map([...stage.querySelectorAll('[data-fighter]')]
     .map((fighter) => [fighter.dataset.fighter, fighter.querySelector('.fighter-rig')]));
   prepareBattleEffects();
+  if (robotId === 'cosmic' && getEffectMode() !== 'reduced') prepareCosmicArt();
 
   const motion = matchMedia('(prefers-reduced-motion: reduce)');
   const getMode = getEffectMode;
@@ -309,13 +311,13 @@ export function createBattleEffects(stage, { select, note }) {
   }
 
   function renderAttack(run, kind, { from, to, landed, label }, timing, startAt, actor) {
-    const origin = actor ? actor.anchor(startAt) : anchor(from);
+    const origin = actor?.anchor ? actor.anchor(startAt) : anchor(from);
     const direction = Math.sign(anchor(to).x - origin.x);
     let glow;
     let coreGlow;
     if (startAt < timing.releaseMs) {
       announce('攻擊發動！');
-      glow = charge(run, origin, kind, timing.releaseMs);
+      if (!actor?.ownsAttackVisuals) glow = charge(run, origin, kind, timing.releaseMs);
       if (actor?.core && run.mode === 'full') {
         coreGlow = place('effect-dragon-flame', actor.core(startAt));
         run.animate(coreGlow, [{ opacity: 0 }, { opacity: .68, offset: .75 }, { opacity: 0 }], timing.releaseMs + 90);
@@ -350,7 +352,7 @@ export function createBattleEffects(stage, { select, note }) {
         coreGlow.remove();
         coreGlow = null;
       }
-      if (elapsed >= timing.releaseMs && elapsed < timing.impactMs) {
+      if (!actor?.ownsAttackVisuals && elapsed >= timing.releaseMs && elapsed < timing.impactMs) {
         flight ??= actor?.core
           ? dragonBreath(run, actor, to, timing)
           : projectile(run, kind, from, to, timing, actor?.anchor);
@@ -441,15 +443,17 @@ export function createBattleEffects(stage, { select, note }) {
     };
     const classic = renderer((run, elapsed) => renderAttack(run, kind, { from, to, landed, label }, timing, elapsed));
     const dragon = art.dataset.robotId === 'dragon';
+    const cosmic = art.dataset.robotId === 'cosmic';
+    if (cosmic && mode !== 'reduced') prepareCosmicArt();
     let character;
-    if ((dragon && canRenderDragon(mode)) || isThunderArt(art)) {
+    if ((cosmic && canRenderCosmic(mode)) || (dragon && canRenderDragon(mode)) || isThunderArt(art)) {
       try {
         // 在共用時鐘啟動前上傳貼圖，避免第一幀跳過蓄力。
-        const createActor = dragon ? createDragonRenderer : createThunderRenderer;
+        const createActor = cosmic ? createCosmicRenderer : dragon ? createDragonRenderer : createThunderRenderer;
         const actor = createActor({
           art, layer, target: () => anchor(to), mode, timing, getLayoutVersion: () => layoutVersion,
         });
-        character = renderer((run, elapsed) => renderAttack(run, dragon ? 'impact' : 'lightning',
+        character = renderer((run, elapsed) => renderAttack(run, cosmic ? kind : dragon ? 'impact' : 'lightning',
           { from, to, landed, label }, timing, elapsed, actor), actor);
       } catch (error) {
         warnBattleAnimation('角色專屬動畫準備失敗，沿用通用演出', error);

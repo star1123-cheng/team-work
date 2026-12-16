@@ -105,6 +105,7 @@ function initializeBattle(view, { profile, robot, questions: bank, result, onBac
   effects = createBattleEffects(arena, {
     select: el('effect-setting'),
     note: view.querySelector('#battle-motion-note'),
+    robotId: robot.robotId,
   });
   const skills = view.querySelector('.battle-skills');
   const questionPanel = view.querySelector('.battle-center');
