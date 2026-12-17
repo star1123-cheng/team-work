@@ -171,6 +171,14 @@
 .thunder-mesh { position: absolute; pointer-events: none; visibility: hidden; }
 .rabbit-mesh { position: absolute; pointer-events: none; visibility: hidden; }
 .shadow-mesh { position: absolute; pointer-events: none; visibility: hidden; }
+.angel-mesh { position: absolute; pointer-events: none; visibility: hidden; }
+.angel-effects { position: absolute; inset: 0; width: 100%; height: 100%; pointer-events: none; }
+.angel-halo { fill: none; stroke: var(--result-gold); stroke-width: 3; }
+.angel-charge, .angel-fleck { fill: var(--result-gold); }
+.angel-ray { stroke-linecap: round; }
+.angel-ray-outer { stroke: var(--result-gold-light); }
+.angel-ray-middle { stroke: var(--result-gold); }
+.angel-ray-core { stroke: var(--text); }
 .shadow-ghost, .shadow-slash { position: absolute; pointer-events: none; opacity: 0; }
 .shadow-slash {
   width: clamp(4rem, 27%, 13rem);

@@ -31,7 +31,7 @@ const characters = [
     ['dragon', '焚天赤龍', 'Inferno Dragon', '擁有火焰般的勇氣，越困難越不退縮。', 'ember', .42, .58, 'left'],
     ['rabbit', '幻月星兔', 'Lunar Phantom', '看起來可愛，卻藏著驚人的智慧。', 'moon', .48, .64, 'left'],
     ['shadow', '暗夜弒神者', 'Shadow Reaper', '冷靜而神秘，擅長觀察與思考。', 'violet', .49, .53, 'left'],
-    ['angel', '六翼神諭者', 'Divine Seraph', '溫柔的守護者，陪伴夥伴一起成長。', 'gold', .50, .56, 'front'],
+    ['angel', '六翼神諭者', 'Divine Seraph', '溫柔的守護者，陪伴夥伴一起成長。', 'gold', .50, .56, 'left'],
     ['titan', '泰坦破滅者', 'Titan Destroyer', '堅定可靠，每一次失敗都讓它更加強大。', 'ember', .50, .56, 'front'],
     ['cat', '幻影靈貓', 'Phantom Lynx', '好奇心旺盛，喜歡探索未知的知識。', 'mint', .46, .58, 'left'],
     ['cosmic', '星穹守望者', 'Cosmic Guardian', '來自遙遠星際，夢想探索無限可能。', 'violet', .50, .50, 'front'],
