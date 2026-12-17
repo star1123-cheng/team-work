@@ -7,6 +7,7 @@ import { getBattleAnimationTiming } from './battle-animation-presets.js';
 import { createThunderRenderer, isThunderArt } from './thunder-renderer.js';
 import { canRenderDragon, createDragonRenderer, prepareDragonArt } from './dragon-renderer.js';
 import { canRenderCosmic, createCosmicRenderer, prepareCosmicArt } from './cosmic-renderer.js';
+import { createRabbitRenderer } from './rabbit-renderer.js';
 
 const effectFiles = {
   lightning: 'vfx-lightning.webp',
@@ -444,16 +445,18 @@ export function createBattleEffects(stage, { select, note, robotId }) {
     const classic = renderer((run, elapsed) => renderAttack(run, kind, { from, to, landed, label }, timing, elapsed));
     const dragon = art.dataset.robotId === 'dragon';
     const cosmic = art.dataset.robotId === 'cosmic';
+    const rabbit = art.dataset.robotId === 'rabbit';
     if (cosmic && mode !== 'reduced') prepareCosmicArt();
     let character;
-    if ((cosmic && canRenderCosmic(mode)) || (dragon && canRenderDragon(mode)) || isThunderArt(art)) {
+    if (rabbit || (cosmic && canRenderCosmic(mode)) || (dragon && canRenderDragon(mode)) || isThunderArt(art)) {
       try {
         // 在共用時鐘啟動前上傳貼圖，避免第一幀跳過蓄力。
-        const createActor = cosmic ? createCosmicRenderer : dragon ? createDragonRenderer : createThunderRenderer;
+        const createActor = rabbit ? createRabbitRenderer
+          : cosmic ? createCosmicRenderer : dragon ? createDragonRenderer : createThunderRenderer;
         const actor = createActor({
           art, layer, target: () => anchor(to), mode, timing, getLayoutVersion: () => layoutVersion,
         });
-        character = renderer((run, elapsed) => renderAttack(run, cosmic ? kind : dragon ? 'impact' : 'lightning',
+        character = renderer((run, elapsed) => renderAttack(run, cosmic || rabbit ? kind : dragon ? 'impact' : 'lightning',
           { from, to, landed, label }, timing, elapsed, actor), actor);
       } catch (error) {
         warnBattleAnimation('角色專屬動畫準備失敗，沿用通用演出', error);

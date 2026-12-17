@@ -169,6 +169,17 @@
 /* 翻轉只作用在立繪的 scale，待機 transform 與外層 rig 的攻擊位移各自獨立。 */
 .fighter-art[data-mirrored="true"] { scale: -1 1; }
 .thunder-mesh { position: absolute; pointer-events: none; visibility: hidden; }
+.rabbit-mesh { position: absolute; pointer-events: none; visibility: hidden; }
+.rabbit-moon {
+  position: absolute;
+  width: clamp(3rem, 13%, 7rem);
+  translate: -50% -50%;
+  opacity: 0;
+  pointer-events: none;
+  fill: var(--result-curtain);
+  filter: drop-shadow(0 0 .6rem var(--arena-computer-halo));
+}
+.rabbit-moon path, .rabbit-moon circle { fill: var(--steel-light); }
 .cosmic-art { position: absolute; pointer-events: none; opacity: 0; }
 .cosmic-effects { position: absolute; inset: 0; width: 100%; height: 100%; pointer-events: none; }
 .cosmic-charge { fill: var(--result-ice); }
