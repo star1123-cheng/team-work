@@ -173,6 +173,12 @@
 .shadow-mesh { position: absolute; pointer-events: none; visibility: hidden; }
 .angel-mesh { position: absolute; pointer-events: none; visibility: hidden; }
 .titan-mesh { position: absolute; pointer-events: none; visibility: hidden; }
+.cat-mesh { position: absolute; pointer-events: none; visibility: hidden; }
+.cat-ghost { position: absolute; pointer-events: none; opacity: 0; }
+.cat-effects { position: absolute; inset: 0; width: 100%; height: 100%; pointer-events: none; }
+.cat-charge, .cat-claw { fill: none; stroke: var(--arena-player-light); }
+.cat-claw { stroke-linecap: round; filter: drop-shadow(0 0 .4rem var(--arena-player-halo)); }
+.cat-fleck { fill: var(--arena-player-light); }
 .titan-effects { position: absolute; inset: 0; width: 100%; height: 100%; pointer-events: none; }
 .titan-charge, .titan-shock, .titan-crack { fill: none; stroke: var(--result-gold); }
 .titan-crack { stroke-width: 2; }

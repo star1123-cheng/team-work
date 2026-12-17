@@ -11,6 +11,7 @@ import { createRabbitRenderer } from './rabbit-renderer.js';
 import { createShadowRenderer } from './shadow-renderer.js';
 import { createAngelRenderer } from './angel-renderer.js';
 import { createTitanRenderer } from './titan-renderer.js';
+import { createCatRenderer } from './cat-renderer.js';
 
 const effectFiles = {
   lightning: 'vfx-lightning.webp',
@@ -452,17 +453,18 @@ export function createBattleEffects(stage, { select, note, robotId }) {
     const shadow = art.dataset.robotId === 'shadow';
     const angel = art.dataset.robotId === 'angel';
     const titan = art.dataset.robotId === 'titan';
+    const cat = art.dataset.robotId === 'cat';
     if (cosmic && mode !== 'reduced') prepareCosmicArt();
     let character;
-    if (titan || angel || shadow || rabbit || (cosmic && canRenderCosmic(mode)) || (dragon && canRenderDragon(mode)) || isThunderArt(art)) {
+    if (cat || titan || angel || shadow || rabbit || (cosmic && canRenderCosmic(mode)) || (dragon && canRenderDragon(mode)) || isThunderArt(art)) {
       try {
         // 在共用時鐘啟動前上傳貼圖，避免第一幀跳過蓄力。
-        const createActor = titan ? createTitanRenderer : angel ? createAngelRenderer : shadow ? createShadowRenderer : rabbit ? createRabbitRenderer
+        const createActor = cat ? createCatRenderer : titan ? createTitanRenderer : angel ? createAngelRenderer : shadow ? createShadowRenderer : rabbit ? createRabbitRenderer
           : cosmic ? createCosmicRenderer : dragon ? createDragonRenderer : createThunderRenderer;
         const actor = createActor({
           art, layer, target: () => anchor(to), mode, timing, getLayoutVersion: () => layoutVersion,
         });
-        character = renderer((run, elapsed) => renderAttack(run, cosmic || rabbit || shadow || angel || titan ? kind : dragon ? 'impact' : 'lightning',
+        character = renderer((run, elapsed) => renderAttack(run, cosmic || rabbit || shadow || angel || titan || cat ? kind : dragon ? 'impact' : 'lightning',
           { from, to, landed, label }, timing, elapsed, actor), actor);
       } catch (error) {
         warnBattleAnimation('角色專屬動畫準備失敗，沿用通用演出', error);
