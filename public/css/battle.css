@@ -170,6 +170,15 @@
 .fighter-art[data-mirrored="true"] { scale: -1 1; }
 .thunder-mesh { position: absolute; pointer-events: none; visibility: hidden; }
 .rabbit-mesh { position: absolute; pointer-events: none; visibility: hidden; }
+.shadow-mesh { position: absolute; pointer-events: none; visibility: hidden; }
+.shadow-ghost, .shadow-slash { position: absolute; pointer-events: none; opacity: 0; }
+.shadow-slash {
+  width: clamp(4rem, 27%, 13rem);
+  translate: -50% -50%;
+  fill: var(--accent-purple);
+  filter: drop-shadow(0 0 .8rem var(--arena-electric-glow));
+}
+.shadow-slash rect { fill: var(--arena-fleck); }
 .rabbit-moon {
   position: absolute;
   width: clamp(3rem, 13%, 7rem);
