@@ -172,6 +172,11 @@
 .rabbit-mesh { position: absolute; pointer-events: none; visibility: hidden; }
 .shadow-mesh { position: absolute; pointer-events: none; visibility: hidden; }
 .angel-mesh { position: absolute; pointer-events: none; visibility: hidden; }
+.titan-mesh { position: absolute; pointer-events: none; visibility: hidden; }
+.titan-effects { position: absolute; inset: 0; width: 100%; height: 100%; pointer-events: none; }
+.titan-charge, .titan-shock, .titan-crack { fill: none; stroke: var(--result-gold); }
+.titan-crack { stroke-width: 2; }
+.titan-fleck { fill: var(--arena-ember-core); }
 .angel-effects { position: absolute; inset: 0; width: 100%; height: 100%; pointer-events: none; }
 .angel-halo { fill: none; stroke: var(--result-gold); stroke-width: 3; }
 .angel-charge, .angel-fleck { fill: var(--result-gold); }
