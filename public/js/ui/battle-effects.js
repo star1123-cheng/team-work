@@ -2,6 +2,16 @@ import { ART_PATH } from './art.js';
 import { getRobotEffectAnchor } from './robot-catalog.js';
 import { audio } from './audio-manager.js';
 import { getEffectMode, getEffectSetting, setEffectSetting } from './effect-preferences.js';
+import { createBattleAnimation, warnBattleAnimation } from './battle-animation.js';
+import { getBattleAnimationTiming } from './battle-animation-presets.js';
+import { createThunderRenderer, isThunderArt } from './thunder-renderer.js';
+import { canRenderDragon, createDragonRenderer, prepareDragonArt } from './dragon-renderer.js';
+import { canRenderCosmic, createCosmicRenderer, prepareCosmicArt } from './cosmic-renderer.js';
+import { createRabbitRenderer } from './rabbit-renderer.js';
+import { createShadowRenderer } from './shadow-renderer.js';
+import { createAngelRenderer } from './angel-renderer.js';
+import { createTitanRenderer } from './titan-renderer.js';
+import { createCatRenderer } from './cat-renderer.js';
 
 const effectFiles = {
   lightning: 'vfx-lightning.webp',
@@ -9,14 +19,11 @@ const effectFiles = {
   shield: 'vfx-shield.webp',
   correct: 'vfx-correct.webp',
 };
-const attackTiming = {
-  full: { launch: 370, contact: 750, lightningEnd: 1680, impactEnd: 1780 },
-  simple: { launch: 150, contact: 390, lightningEnd: 820, impactEnd: 900 },
-  reduced: { launch: 80, contact: 240, lightningEnd: 500, impactEnd: 560 },
-};
 const warmedArt = new Map();
 
 export function prepareBattleEffects() {
+  // 選用角色素材在背景解碼，不加入競技場入口的必要素材清單。
+  prepareDragonArt();
   return Object.values(effectFiles).map((file) => {
     if (!warmedArt.has(file)) {
       const image = new Image();
@@ -28,7 +35,7 @@ export function prepareBattleEffects() {
 }
 
 /** 演出使用既有事件。回呼只用於呈現已確定的狀態與恢復操作。 */
-export function createBattleEffects(stage, { select, note }) {
+export function createBattleEffects(stage, { select, note, robotId }) {
   const layer = stage.querySelector('.battle-effects');
   const camera = stage.querySelector('.battle-camera');
   const cue = stage.querySelector('.battle-cue');
@@ -36,17 +43,28 @@ export function createBattleEffects(stage, { select, note }) {
   const rigs = new Map([...stage.querySelectorAll('[data-fighter]')]
     .map((fighter) => [fighter.dataset.fighter, fighter.querySelector('.fighter-rig')]));
   prepareBattleEffects();
+  if (robotId === 'cosmic' && getEffectMode() !== 'reduced') prepareCosmicArt();
 
   const motion = matchMedia('(prefers-reduced-motion: reduce)');
   const getMode = getEffectMode;
+  const timeline = createBattleAnimation();
+  let layoutVersion = 0;
+  const resize = new ResizeObserver(() => { layoutVersion += 1; });
   let sequence;
   let cueAnimation;
   let cueTimer;
 
   function clearCue() {
-    cueAnimation?.cancel();
+    const animation = cueAnimation;
+    cueAnimation = undefined;
     clearTimeout(cueTimer);
+    cueTimer = undefined;
     cue.hidden = true;
+    try {
+      animation?.cancel();
+    } catch (error) {
+      warnBattleAnimation('對戰提示動畫清理失敗', error);
+    }
   }
 
   function announce(text) {
@@ -68,44 +86,32 @@ export function createBattleEffects(stage, { select, note }) {
 
   function clearMotion() {
     if (!sequence) return;
-    for (const timer of sequence.timers) clearTimeout(timer);
-    for (const animation of sequence.animations) animation.cancel();
+    const { animations } = sequence;
     sequence = undefined;
-    layer.replaceChildren();
-    delete stage.dataset.playing;
+    const errors = [];
+    for (const animation of animations) {
+      try {
+        animation.cancel();
+      } catch (error) {
+        errors.push(error);
+      }
+    }
+    try {
+      layer.replaceChildren();
+    } finally {
+      delete stage.dataset.playing;
+    }
+    if (errors.length) throw new AggregateError(errors, '競技場特效動畫清理失敗');
   }
 
-  function start(kind, { onImpact, onComplete } = {}) {
-    if (sequence) audio.clearBattle();
-    clearMotion();
+  function start(kind, mode) {
     stage.dataset.playing = kind;
-    const timers = new Set();
     const animations = new Set();
-    let impacted = false;
     const run = {
-      timers,
       animations,
-      mode: getMode(),
-      at(delay, callback) {
-        const timer = setTimeout(() => {
-          timers.delete(timer);
-          if (sequence === run) callback();
-        }, delay);
-        timers.add(timer);
-      },
+      mode,
       animate(element, frames, duration, easing = 'ease-out') {
         animations.add(element.animate(frames, { duration, easing, fill: 'both' }));
-      },
-      impact() {
-        if (impacted || sequence !== run) return;
-        impacted = true;
-        onImpact?.();
-      },
-      finish() {
-        if (sequence !== run) return;
-        run.impact();
-        clearMotion();
-        onComplete?.();
       },
     };
     sequence = run;
@@ -119,7 +125,7 @@ export function createBattleEffects(stage, { select, note }) {
     note.textContent = mode === 'reduced' ? '已依系統設定減少動態效果。' : '';
     note.classList.toggle('visually-hidden', mode !== 'reduced');
     clearCue();
-    if (sequence && mode !== sequence.mode) sequence.finish();
+    if (sequence && mode !== sequence.mode) timeline.finish();
   }
 
   function changeSetting() {
@@ -154,7 +160,9 @@ export function createBattleEffects(stage, { select, note }) {
   }
 
   function place(className, point, file) {
-    const element = file ? warmedArt.get(file) : document.createElement('span');
+    const source = file && warmedArt.get(file);
+    if (file && !source?.naturalWidth) throw new Error('競技場特效素材尚未就緒');
+    const element = source ? source.cloneNode() : document.createElement('span');
     element.className = `arena-effect ${className}`;
     element.style.left = `${point.x}px`;
     element.style.top = `${point.y}px`;
@@ -200,39 +208,63 @@ export function createBattleEffects(stage, { select, note }) {
       const shade = place('effect-shade', startPoint);
       run.animate(shade, [{ opacity: 0 }, { opacity: .6, offset: .55 }, { opacity: 0 }], launch + 180);
     }
+    return glow;
   }
 
-  function projectile(run, kind, from, to, timing) {
-    const origin = anchor(from);
-    const target = anchor(to);
-    const direction = Math.sign(target.x - origin.x);
-    const dx = target.x - origin.x;
-    const dy = target.y - origin.y;
-    const duration = timing.contact - timing.launch;
-    const bolt = kind === 'lightning'
-      ? sprite(kind, run.mode === 'reduced' ? target : origin, to)
-      : place('effect-orb', run.mode === 'reduced' ? target : origin);
-    bolt.style.setProperty('--direction', String(direction));
+  function projectile(run, kind, from, to, timing, fist) {
+    const startPoint = () => fist ? fist(timing.releaseMs) : anchor(from);
+    let origin = startPoint();
+    let target = anchor(to);
+    let version = layoutVersion;
+    let direction = Math.sign(target.x - origin.x);
+    const duration = timing.impactMs - timing.releaseMs;
     const reduced = run.mode === 'reduced';
-    const final = reduced ? 'none' : `translate(${dx}px, ${dy}px) scale(.9)`;
-    run.animate(bolt, [
-      { opacity: .83, transform: reduced ? 'none' : 'scale(.76)' },
-      { opacity: 1, offset: .65 },
-      { opacity: .72, transform: final },
-    ], duration, 'ease-in');
-    run.at(duration + 35, () => bolt.remove());
-
+    const stationaryPoint = () => fist ? origin : target;
+    const bolt = kind === 'lightning'
+      ? sprite(kind, reduced ? stationaryPoint() : origin, to)
+      : place('effect-orb', reduced ? stationaryPoint() : origin);
+    if (fist) bolt.classList.add('thunder-bolt');
+    if (fist && run.mode === 'reduced') bolt.classList.add('thunder-bolt-reduced');
+    function orientBolt() {
+      bolt.style.setProperty('--direction', String(direction));
+      bolt.classList.toggle('thunder-bolt-mirrored', Boolean(fist) && direction < 0);
+    }
+    orientBolt();
+    const speedLines = [];
     if (run.mode === 'full') {
       for (const offset of [-28, 15]) {
         const line = place('effect-speed', { x: origin.x, y: origin.y + offset });
+        speedLines.push(line);
         line.style.setProperty('--direction', String(direction));
         run.animate(line, [
           { opacity: 0, transform: 'translateX(0)' },
           { opacity: .62, offset: .32 },
-          { opacity: 0, transform: `translateX(${dx * .86}px)` },
+          { opacity: 0, transform: `translateX(${(target.x - origin.x) * .86}px)` },
         ], duration);
       }
     }
+    return (elapsed) => {
+      if (elapsed >= timing.impactMs) {
+        bolt.remove();
+        return;
+      }
+      if (version !== layoutVersion) {
+        origin = startPoint();
+        target = anchor(to);
+        direction = Math.sign(target.x - origin.x);
+        orientBolt();
+        // 速度線的 Web Animation 使用舊舞台座標，重排後移除該批裝飾。
+        for (const line of speedLines.splice(0)) line.remove();
+        version = layoutVersion;
+      }
+      const progress = ((elapsed - timing.releaseMs) / duration) ** 2;
+      const point = reduced ? stationaryPoint() : {
+        x: origin.x + (target.x - origin.x) * progress,
+        y: origin.y + (target.y - origin.y) * progress,
+      };
+      bolt.style.left = `${point.x}px`;
+      bolt.style.top = `${point.y}px`;
+    };
   }
 
   function react(run, side, direction) {
@@ -251,15 +283,52 @@ export function createBattleEffects(stage, { select, note }) {
     ], 170);
   }
 
-  function attack(kind, { from, to, landed = false, onImpact, onComplete }) {
-    const run = start(kind, { onImpact, onComplete });
-    audio.play(`${kind}Charge`, 'battle');
-    const timing = attackTiming[run.mode];
-    const origin = anchor(from);
+  function dragonBreath(run, actor, to, timing) {
+    const reduced = run.mode === 'reduced';
+    const count = reduced ? 1 : run.mode === 'simple' ? 5 : 14;
+    let source = actor.anchor(timing.releaseMs);
+    let target = anchor(to);
+    let version = layoutVersion;
+    const flames = Array.from({ length: count },
+      () => place('effect-dragon-flame dragon-breath', source));
+    return (elapsed) => {
+      if (elapsed >= timing.impactMs) {
+        for (const flame of flames.splice(0)) flame.remove();
+        return;
+      }
+      if (version !== layoutVersion) {
+        source = actor.anchor(timing.releaseMs);
+        target = anchor(to);
+        version = layoutVersion;
+      }
+      const progress = (elapsed - timing.releaseMs) / (timing.impactMs - timing.releaseMs);
+      flames.forEach((flame, index) => {
+        const t = reduced ? 0 : Math.max(0, progress - index * .026);
+        const travel = t * t * (3 - 2 * t);
+        const arc = Math.sin(t * Math.PI) * Math.min(17, source.width * .08);
+        const curl = Math.sin(t * Math.PI) * Math.sin(index * .85 + progress * 15) * index * .33;
+        flame.style.left = `${source.x + (target.x - source.x) * travel}px`;
+        flame.style.top = `${source.y + (target.y - source.y) * travel - arc + curl}px`;
+        flame.style.scale = String(reduced ? .58 : 1 - index / (count * 1.6));
+        flame.style.opacity = String(reduced ? .7 : .92 - index / (count * 1.35));
+      });
+    };
+  }
+
+  function renderAttack(run, kind, { from, to, landed, label }, timing, startAt, actor) {
+    const origin = actor?.anchor ? actor.anchor(startAt) : anchor(from);
     const direction = Math.sign(anchor(to).x - origin.x);
-    announce('攻擊發動！');
-    charge(run, origin, kind, timing.launch);
-    if (run.mode !== 'reduced') {
+    let glow;
+    let coreGlow;
+    if (startAt < timing.releaseMs) {
+      announce('攻擊發動！');
+      if (!actor?.ownsAttackVisuals) glow = charge(run, origin, kind, timing.releaseMs);
+      if (actor?.core && run.mode === 'full') {
+        coreGlow = place('effect-dragon-flame', actor.core(startAt));
+        run.animate(coreGlow, [{ opacity: 0 }, { opacity: .68, offset: .75 }, { opacity: 0 }], timing.releaseMs + 90);
+      }
+    }
+    if (!actor && startAt < timing.releaseMs && run.mode !== 'reduced') {
       const recoil = run.mode === 'full' ? 9 : 4;
       const lunge = run.mode === 'full' ? 20 : 8;
       run.animate(rigs.get(from), [
@@ -267,19 +336,42 @@ export function createBattleEffects(stage, { select, note }) {
         { transform: `translateX(${-direction * recoil}px)`, offset: .34 },
         { transform: `translateX(${direction * lunge}px)`, offset: .57 },
         { transform: 'translateX(0)' },
-      ], timing.launch + 300, 'ease-in-out');
+      ], timing.releaseMs + 300, 'ease-in-out');
     }
-    run.at(timing.launch, () => {
-      audio.play(`${kind}Launch`, 'battle');
-      projectile(run, kind, from, to, timing);
-    });
-    run.at(timing.contact, () => {
-      run.impact();
+    let flight;
+    let contact = false;
+    let followShield;
+    return (elapsed) => {
+      if (elapsed >= timing.durationMs) return;
+      actor?.render(elapsed);
+      if (glow && actor && elapsed < timing.releaseMs) {
+        const point = actor.anchor(elapsed);
+        glow.style.left = `${point.x}px`;
+        glow.style.top = `${point.y}px`;
+      }
+      if (coreGlow && elapsed < timing.releaseMs + 90) {
+        const point = actor.core(elapsed);
+        coreGlow.style.left = `${point.x}px`;
+        coreGlow.style.top = `${point.y}px`;
+      } else if (coreGlow) {
+        coreGlow.remove();
+        coreGlow = null;
+      }
+      if (!actor?.ownsAttackVisuals && elapsed >= timing.releaseMs && elapsed < timing.impactMs) {
+        flight ??= actor?.core
+          ? dragonBreath(run, actor, to, timing)
+          : projectile(run, kind, from, to, timing, actor?.anchor);
+      }
+      flight?.(elapsed);
+      followShield?.(elapsed - timing.impactMs);
+      if (contact || elapsed < timing.impactMs) return;
+      contact = true;
       const point = anchor(to);
+      if (!landed) {
+        followShield = shieldContact(run, to, label, timing.durationMs - timing.impactMs);
+        return;
+      }
       ring(run, point, kind === 'lightning' ? 'electric' : 'ember', 415);
-      if (!landed) return;
-      audio.play(`${kind}Hit`, 'battle');
-      audio.play('hurt', 'battle');
       if (kind === 'impact') {
         const burst = sprite('impact', point, to);
         run.animate(burst, run.mode === 'reduced'
@@ -290,30 +382,30 @@ export function createBattleEffects(stage, { select, note }) {
       }
       particles(run, point, kind === 'lightning' ? 'electric' : 'ember');
       react(run, to, direction);
-    });
-    run.at(kind === 'lightning' ? timing.lightningEnd : timing.impactEnd, run.finish);
+    };
   }
 
-  function defend(side, { onComplete, label = '答對了！' } = {}) {
-    const run = start('defend', { onComplete });
-    audio.play('shield', 'battle');
+  function shieldContact(run, side, label, duration) {
     const point = anchor(side);
     const shield = sprite('shield', point, side);
     const full = run.mode === 'full';
-    const duration = full ? 1260 : run.mode === 'simple' ? 730 : 510;
     shield.style.width = `${point.width * 1.3}px`;
     run.animate(shield, run.mode === 'reduced'
       ? [{ opacity: .9 }, { opacity: 0 }]
       : [{ opacity: 0, scale: .66 }, { opacity: .95, scale: 1, offset: .22 },
         { opacity: .82, scale: 1.02, offset: .64 }, { opacity: 0, scale: 1.07 }],
     duration - 90);
-    run.at(full ? 220 : 100, () => {
-      audio.play('shieldContact', 'battle');
-      ring(run, anchor(side), 'shield-glow');
-    });
-    run.at(full ? 370 : 160, () => {
-      announce(label);
-      audio.play('correct', 'battle');
+    ring(run, point, 'shield-glow');
+    announce(label);
+    let starShown = false;
+    let shieldReleased = false;
+    return (elapsed) => {
+      if (!shieldReleased && elapsed >= duration - 180) {
+        shieldReleased = true;
+        audio.play('shieldRelease', 'battle');
+      }
+      if (starShown || elapsed < (full ? 175 : 85)) return;
+      starShown = true;
       const target = anchor(side);
       const other = side === 'player' ? 'computer' : 'player';
       target.x += Math.sign(anchor(other).x - target.x) * target.width * .43;
@@ -329,15 +421,88 @@ export function createBattleEffects(stage, { select, note }) {
       if (full) run.animate(rigs.get(side), [
         { transform: 'translateY(0)' }, { transform: 'translateY(-7px)' }, { transform: 'translateY(0)' },
       ], 420, 'ease-in-out');
+    };
+  }
+
+  function attack(kind, { from, to, landed, label, onImpact, onComplete }) {
+    timeline.cancel();
+    audio.clearBattle();
+    const mode = getMode();
+    const timing = getBattleAnimationTiming(mode);
+    const art = rigs.get(from).querySelector('.fighter-art');
+    const renderer = (setup, actor) => (elapsed) => {
+      const run = start(kind, mode);
+      const dispose = () => {
+        try {
+          actor?.dispose();
+        } finally {
+          clearMotion();
+        }
+      };
+      try {
+        return { render: setup(run, elapsed, actor), dispose };
+      } catch (error) {
+        dispose();
+        throw error;
+      }
+    };
+    const classic = renderer((run, elapsed) => renderAttack(run, kind, { from, to, landed, label }, timing, elapsed));
+    const dragon = art.dataset.robotId === 'dragon';
+    const cosmic = art.dataset.robotId === 'cosmic';
+    const rabbit = art.dataset.robotId === 'rabbit';
+    const shadow = art.dataset.robotId === 'shadow';
+    const angel = art.dataset.robotId === 'angel';
+    const titan = art.dataset.robotId === 'titan';
+    const cat = art.dataset.robotId === 'cat';
+    if (cosmic && mode !== 'reduced') prepareCosmicArt();
+    let character;
+    if (cat || titan || angel || shadow || rabbit || (cosmic && canRenderCosmic(mode)) || (dragon && canRenderDragon(mode)) || isThunderArt(art)) {
+      try {
+        // 在共用時鐘啟動前上傳貼圖，避免第一幀跳過蓄力。
+        const createActor = cat ? createCatRenderer : titan ? createTitanRenderer : angel ? createAngelRenderer : shadow ? createShadowRenderer : rabbit ? createRabbitRenderer
+          : cosmic ? createCosmicRenderer : dragon ? createDragonRenderer : createThunderRenderer;
+        const actor = createActor({
+          art, layer, target: () => anchor(to), mode, timing, getLayoutVersion: () => layoutVersion,
+        });
+        character = renderer((run, elapsed) => renderAttack(run, cosmic || rabbit || shadow || angel || titan || cat ? kind : dragon ? 'impact' : 'lightning',
+          { from, to, landed, label }, timing, elapsed, actor), actor);
+      } catch (error) {
+        warnBattleAnimation('角色專屬動畫準備失敗，沿用通用演出', error);
+      }
+    }
+    const minimal = renderer(() => {
+      let contact;
+      return (elapsed) => {
+        if (!contact && elapsed >= timing.impactMs && elapsed < timing.durationMs) {
+          contact = place(landed ? 'effect-ring effect-electric' : 'effect-ring effect-shield-glow', anchor(to));
+        }
+      };
     });
-    run.at(duration - 250, () => audio.play('shieldRelease', 'battle'));
-    run.at(duration, run.finish);
+    audio.play(`${kind}Charge`, 'battle');
+    timeline.play({
+      timing,
+      renderers: [...timeline.prepare(character, classic), minimal],
+      onRelease: () => audio.play(`${kind}Launch`, 'battle'),
+      onImpact() {
+        if (landed) {
+          audio.play(`${kind}Hit`, 'battle');
+          audio.play('hurt', 'battle');
+        } else {
+          audio.play('shield', 'battle');
+          audio.play('shieldContact', 'battle');
+          audio.play('correct', 'battle');
+        }
+        onImpact?.();
+      },
+      onComplete,
+    });
   }
 
   function dispose() {
     select.removeEventListener('change', changeSetting);
     motion.removeEventListener('change', syncMode);
-    clearMotion();
+    resize.disconnect();
+    timeline.dispose();
     clearCue();
     audio.clearBattle();
     anchorMarkers.forEach((marker) => marker.remove());
@@ -346,6 +511,7 @@ export function createBattleEffects(stage, { select, note }) {
   try {
     select.addEventListener('change', changeSetting);
     motion.addEventListener('change', syncMode);
+    resize.observe(layer);
     syncMode();
   } catch (error) {
     dispose();
@@ -355,10 +521,9 @@ export function createBattleEffects(stage, { select, note }) {
   return {
     getMode,
     attack,
-    defend,
     announce,
     clear() {
-      clearMotion();
+      timeline.cancel();
       clearCue();
       audio.clearBattle();
     },

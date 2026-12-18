@@ -168,10 +168,74 @@
 }
 /* 翻轉只作用在立繪的 scale，待機 transform 與外層 rig 的攻擊位移各自獨立。 */
 .fighter-art[data-mirrored="true"] { scale: -1 1; }
+.thunder-mesh { position: absolute; pointer-events: none; visibility: hidden; }
+.rabbit-mesh { position: absolute; pointer-events: none; visibility: hidden; }
+.shadow-mesh { position: absolute; pointer-events: none; visibility: hidden; }
+.angel-mesh { position: absolute; pointer-events: none; visibility: hidden; }
+.titan-mesh { position: absolute; pointer-events: none; visibility: hidden; }
+.cat-mesh { position: absolute; pointer-events: none; visibility: hidden; }
+.cat-ghost { position: absolute; pointer-events: none; opacity: 0; }
+.cat-effects { position: absolute; inset: 0; width: 100%; height: 100%; pointer-events: none; }
+.cat-charge, .cat-claw { fill: none; stroke: var(--arena-player-light); }
+.cat-claw { stroke-linecap: round; filter: drop-shadow(0 0 .4rem var(--arena-player-halo)); }
+.cat-fleck { fill: var(--arena-player-light); }
+.titan-effects { position: absolute; inset: 0; width: 100%; height: 100%; pointer-events: none; }
+.titan-charge, .titan-shock, .titan-crack { fill: none; stroke: var(--result-gold); }
+.titan-crack { stroke-width: 2; }
+.titan-fleck { fill: var(--arena-ember-core); }
+.angel-effects { position: absolute; inset: 0; width: 100%; height: 100%; pointer-events: none; }
+.angel-halo { fill: none; stroke: var(--result-gold); stroke-width: 3; }
+.angel-charge, .angel-fleck { fill: var(--result-gold); }
+.angel-ray { stroke-linecap: round; }
+.angel-ray-outer { stroke: var(--result-gold-light); }
+.angel-ray-middle { stroke: var(--result-gold); }
+.angel-ray-core { stroke: var(--text); }
+.shadow-ghost, .shadow-slash { position: absolute; pointer-events: none; opacity: 0; }
+.shadow-slash {
+  width: clamp(4rem, 27%, 13rem);
+  translate: -50% -50%;
+  fill: var(--accent-purple);
+  filter: drop-shadow(0 0 .8rem var(--arena-electric-glow));
+}
+.shadow-slash rect { fill: var(--arena-fleck); }
+.rabbit-moon {
+  position: absolute;
+  width: clamp(3rem, 13%, 7rem);
+  translate: -50% -50%;
+  opacity: 0;
+  pointer-events: none;
+  fill: var(--result-curtain);
+  filter: drop-shadow(0 0 .6rem var(--arena-computer-halo));
+}
+.rabbit-moon path, .rabbit-moon circle { fill: var(--steel-light); }
+.cosmic-art { position: absolute; pointer-events: none; opacity: 0; }
+.cosmic-effects { position: absolute; inset: 0; width: 100%; height: 100%; pointer-events: none; }
+.cosmic-charge { fill: var(--result-ice); }
+.cosmic-ray-halo { stroke: var(--result-ice-light); opacity: .65; }
+.cosmic-ray-light { stroke: var(--result-ice); }
+.cosmic-ray-core { stroke: var(--text); }
+.cosmic-ray-ring { fill: none; stroke: var(--arena-electric-core); stroke-width: 2; }
+.dragon-layered-art { position: absolute; pointer-events: none; visibility: hidden; }
+.dragon-pose { position: absolute; inset: 0; transform-origin: 50% 98%; }
+.dragon-pose img { position: absolute; display: block; }
+.dragon-torso, .dragon-neck-guard { inset: 0; width: 100%; }
+/* 將原型的 300 px 頸甲遮罩換算為立繪百分比。 */
+.dragon-torso { clip-path: polygon(0 0, 20% 0, 20% 37.65%, 21.67% 41.57%, 25% 43.14%, 29.33% 41.57%, 33% 38.43%, 33% 0, 100% 0, 100% 100%, 0 100%); }
+.dragon-neck-guard { clip-path: polygon(19% 45.10%, 21.67% 42.35%, 24% 44.31%, 26.33% 42.35%, 31.33% 40%, 33% 44.71%, 30% 49.41%, 26% 53.73%, 21.33% 51.76%, 18.33% 48.63%); }
+.arena-effect.effect-dragon-flame {
+  width: clamp(1.7rem, 9%, 5rem);
+  aspect-ratio: 1;
+  border-radius: 50%;
+  background: radial-gradient(circle, var(--arena-ember-core), var(--arena-ember-glow) 39%, transparent 70%);
+}
+.effect-lightning.thunder-bolt-reduced { width: clamp(2rem, 13%, 6rem); }
 .fighter-computer .fighter-art { animation-delay: -1.7s; }
 .battle-effects { position: absolute; inset: 0; z-index: 2; overflow: hidden; pointer-events: none; }
 .arena-effect { position: absolute; width: min(41%, 22rem); height: auto; translate: -50% -50%; pointer-events: none; }
 .effect-lightning { scale: var(--direction, 1) 1; z-index: 2; }
+/* vfx-lightning.webp 為 768 × 432，發射亮心位於 (156, 298)。 */
+.effect-lightning.thunder-bolt { translate: -20.3125% -68.9815%; }
+.effect-lightning.thunder-bolt-mirrored { translate: -79.6875% -68.9815%; }
 .effect-impact, .effect-shield { z-index: 1; }
 .effect-correct { width: min(31%, 17rem); z-index: 2; }
 .effect-orb {
