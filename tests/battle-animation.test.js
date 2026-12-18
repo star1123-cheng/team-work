@@ -365,3 +365,81 @@ test('對戰回呼例外繼續向上傳遞，已換播的資源不被舊回呼�
   assert.equal(f.frames.size, 0);
   assert.deepEqual(f.events, ['A建立', 'A清理', 'B建立', 'Brelease', 'Bimpact', 'B清理', 'Bcomplete']);
 });
+
+for (const callback of ['onImpact', 'onComplete']) {
+  test(`render 換播並完成新演出時，${callback} 例外保留原身分並向外傳遞`, () => {
+    const f = fixture();
+    const failure = Error('B 正式回呼失敗');
+    const fallback = countedRenderer(f, '舊降級');
+    f.play([countedRenderer(f, 'A', { render(elapsed) {
+      if (elapsed === 0) return;
+      f.animation.play({
+        timing: f.timing, renderers: [countedRenderer(f, 'B'), countedRenderer(f, '新降級')],
+        onRelease: () => f.events.push('Brelease'),
+        onImpact() {
+          f.events.push('Bimpact');
+          if (callback === 'onImpact') throw failure;
+        },
+        onComplete() { f.events.push('Bcomplete'); throw failure; },
+      });
+      f.animation.finish();
+    } }), fallback], 'A');
+    const [stale] = f.frames.values();
+    let caught;
+    try { f.frame(400); } catch (error) { caught = error; }
+    const expected = ['A建立', 'A清理', 'B建立', 'Brelease', 'Bimpact', 'B清理'];
+    if (callback === 'onComplete') expected.push('Bcomplete');
+    assert.equal(caught, failure);
+    assert.deepEqual(f.events, expected);
+    assert.equal(f.frames.size, 0);
+    stale(1800);
+    f.animation.finish();
+    f.animation.cancel();
+    assert.deepEqual(f.events, expected);
+    f.play([countedRenderer(f, 'C')], 'C');
+    f.frame(2200);
+    f.animation.dispose();
+    assert.deepEqual(f.events, [...expected, 'C建立', 'Crelease', 'Cimpact', 'C清理', 'Ccomplete']);
+    assert.equal(f.frames.size, 0);
+  });
+}
+
+test('普通接觸回呼失敗時原例外向外傳遞且只清理一次', () => {
+  const f = fixture();
+  const failure = Error('接觸失敗');
+  f.animation.play({
+    timing: f.timing, renderers: [countedRenderer(f, 'A'), countedRenderer(f, '降級')],
+    onImpact() { f.events.push('Aimpact'); throw failure; },
+    onComplete: () => assert.fail('接觸失敗不得完成'),
+  });
+  const [stale] = f.frames.values();
+  assert.throws(() => f.frame(750), (error) => error === failure);
+  stale(1800);
+  f.animation.finish();
+  f.animation.dispose();
+  assert.deepEqual(f.events, ['A建立', 'Aimpact', 'A清理']);
+  assert.equal(f.frames.size, 0);
+});
+
+test('清理重入新演出後的正式回呼失敗不被清理容錯吞掉', () => {
+  const f = fixture();
+  const failure = Error('新接觸失敗');
+  f.play([countedRenderer(f, 'A', { dispose() {
+    f.animation.play({
+      timing: f.timing, renderers: [countedRenderer(f, 'B')],
+      onImpact() { f.events.push('Bimpact'); throw failure; },
+      onComplete: () => assert.fail('接觸失敗不得完成'),
+    });
+    f.animation.finish();
+  } })], 'A');
+  assert.throws(() => f.animation.cancel(), (error) => error === failure);
+  assert.deepEqual(f.events, ['A建立', 'A清理', 'B建立', 'Bimpact', 'B清理']);
+  assert.equal(f.frames.size, 0);
+  // 相同例外物件之後若來自獨立渲染，仍屬於渲染故障。
+  f.play([countedRenderer(f, 'C', { render() { throw failure; } }), countedRenderer(f, '降級')], 'C');
+  f.frame(1800);
+  f.animation.dispose();
+  assert.deepEqual(f.events, ['A建立', 'A清理', 'B建立', 'Bimpact', 'B清理',
+    'C建立', 'C清理', '降級建立', 'Crelease', 'Cimpact', '降級清理', 'Ccomplete']);
+  assert.equal(f.frames.size, 0);
+});

@@ -15,13 +15,35 @@ export function createBattleAnimation({
   let current;
   let generation = 0;
   let disposed = false;
+  const rendererBoundaries = [];
+
+  // 正式回呼可能經由同步換播穿過舊渲染器。只在目前呼叫鏈保留例外身分。
+  function callBattleEvent(run, name) {
+    try {
+      run[name]?.();
+    } catch (error) {
+      for (const errors of rendererBoundaries) errors.add(error);
+      throw error;
+    }
+  }
+
+  function rendererBoundary(action, onFailure) {
+    const errors = new Set();
+    rendererBoundaries.push(errors);
+    try {
+      return action();
+    } catch (error) {
+      if (errors.has(error)) throw error;
+      return onFailure(error);
+    } finally {
+      rendererBoundaries.pop();
+    }
+  }
 
   function disposeRenderer(renderer) {
-    try {
-      renderer?.dispose?.();
-    } catch (error) {
+    rendererBoundary(() => renderer?.dispose?.(), (error) => {
       warnBattleAnimation('對戰動畫渲染器清理失敗', error);
-    }
+    });
   }
 
   function releaseRenderer(run) {
@@ -32,11 +54,9 @@ export function createBattleAnimation({
 
   function cancelScheduledFrame(id) {
     if (id === undefined) return;
-    try {
-      cancelFrame(id);
-    } catch (error) {
+    rendererBoundary(() => cancelFrame(id), (error) => {
       warnBattleAnimation('對戰動畫影格取消失敗', error);
-    }
+    });
   }
 
   function stop(run) {
@@ -44,8 +64,11 @@ export function createBattleAnimation({
     current = undefined;
     const frame = run.frame;
     run.frame = undefined;
-    cancelScheduledFrame(frame?.id);
-    releaseRenderer(run);
+    try {
+      cancelScheduledFrame(frame?.id);
+    } finally {
+      releaseRenderer(run);
+    }
   }
 
   function cancel() {
@@ -59,21 +82,23 @@ export function createBattleAnimation({
 
   function draw(run, elapsed) {
     while (current === run && (run.renderer || run.renderers.length)) {
-      try {
+      const rendered = rendererBoundary(() => {
         if (!run.renderer) {
           const renderer = run.renderers.shift()(elapsed);
           if (current !== run) {
             disposeRenderer(renderer);
-            return;
+            return true;
           }
           run.renderer = renderer;
         }
         run.renderer?.render(elapsed);
-        return;
-      } catch {
+        return true;
+      }, () => {
         // 素材與渲染失敗只切換畫面，既有的接觸紀錄由同一個 run 保留。
         releaseRenderer(run);
-      }
+        return false;
+      });
+      if (rendered) return;
     }
   }
 
@@ -83,12 +108,12 @@ export function createBattleAnimation({
     if (current !== run) return;
     if (!run.released && elapsed >= releaseMs) {
       run.released = true;
-      run.onRelease?.();
+      callBattleEvent(run, 'onRelease');
     }
     if (current !== run) return;
     if (!run.impacted && elapsed >= impactMs) {
       run.impacted = true;
-      run.onImpact?.();
+      callBattleEvent(run, 'onImpact');
     }
   }
 
@@ -108,7 +133,7 @@ export function createBattleAnimation({
       if (elapsed >= durationMs) {
         const operation = generation;
         stop(run);
-        if (!disposed && operation === generation) run.onComplete?.();
+        if (!disposed && operation === generation) callBattleEvent(run, 'onComplete');
       } else if (!run.frame) {
         const frame = {};
         run.frame = frame;
