@@ -50,12 +50,31 @@ export function rabbitWarp(x, y, joints, output, offset) {
     dx += u + 245 - x;
     dy += v + 510 - y;
   }
-  rotate(405, 535, joints[1], smooth((y - 555) / 65) * smooth((x - 340) / 95));
+  if (joints[1] && x > 340 && y > 555) {
+    let u = x - 405, v = y - 535;
+    for (let step = 0; step < 8; step += 1) {
+      const weight = smooth((v - 20) / 65) * smooth((u + 65) / 95);
+      const angle = joints[1] * radians * weight / 8;
+      const cos = Math.cos(angle), sin = Math.sin(angle);
+      [u, v] = [u * cos - v * sin, u * sin + v * cos];
+    }
+    dx += u + 405 - x;
+    dy += v + 535 - y;
+  }
   rotate(235, 205, joints[2], smooth((225 - y) / 100) * smooth((350 - x) / 65));
   rotate(375, 210, joints[3], smooth((245 - y) / 100) * smooth((x - 340) / 75));
-  const scarf = smooth((x - 450) / 120) * smooth((y - 255) / 40) * smooth((450 - y) / 35);
-  rotate(425, 365, joints[4], scarf);
-  dy += scarf * joints[4] * .8 * Math.sin((x - 450) / 90);
+  if (joints[4] && x > 450 && y > 255 && y < 450) {
+    let u = x - 425, v = y - 365;
+    for (let step = 0; step < 8; step += 1) {
+      const weight = smooth((u - 25) / 120) * smooth((v + 110) / 40) * smooth((85 - v) / 35);
+      const angle = joints[4] * radians * weight / 8;
+      const cos = Math.cos(angle), sin = Math.sin(angle);
+      const wave = weight * joints[4] * .8 * Math.sin((u - 25) / 90) / 8;
+      [u, v] = [u * cos - v * sin, u * sin + v * cos + wave];
+    }
+    dx += u + 425 - x;
+    dy += v + 365 - y;
+  }
   output[offset] = x + dx;
   output[offset + 1] = y + dy;
 }
@@ -157,13 +176,19 @@ function createMesh(gl, art, step) {
     gl.linkProgram(program);
     if (!gl.getProgramParameter(program, gl.LINK_STATUS)) throw new Error(gl.getProgramInfoLog(program));
     gl.useProgram(program);
-    const coordinates = [];
-    for (let y = 0; y < height; y += step) {
-      for (let x = 0; x < width; x += step) {
-        const right = Math.min(width, x + step), bottom = Math.min(height, y + step);
-        coordinates.push(x, y, right, y, x, bottom, x, bottom, right, y, right, bottom);
+    const coordinates = [], indices = [];
+    const columns = Math.ceil(width / step) + 1, rows = Math.ceil(height / step) + 1;
+    for (let row = 0; row < rows; row += 1) {
+      for (let column = 0; column < columns; column += 1) {
+        coordinates.push(Math.min(width, column * step), Math.min(height, row * step));
+        if (row === rows - 1 || column === columns - 1) continue;
+        const a = row * columns + column, b = a + 1, c = a + columns, d = c + 1;
+        indices.push(a, b, c, c, b, d);
       }
     }
+    const elements = allocate(gl.createBuffer(), gl.deleteBuffer);
+    gl.bindBuffer(gl.ELEMENT_ARRAY_BUFFER, elements);
+    gl.bufferData(gl.ELEMENT_ARRAY_BUFFER, new Uint16Array(indices), gl.STATIC_DRAW);
     const pixels = new Float32Array(coordinates.length);
     const positions = allocate(gl.createBuffer(), gl.deleteBuffer);
     const uv = allocate(gl.createBuffer(), gl.deleteBuffer);
@@ -193,7 +218,7 @@ function createMesh(gl, art, step) {
         }
         gl.bufferData(gl.ARRAY_BUFFER, pixels, gl.DYNAMIC_DRAW);
         gl.clear(gl.COLOR_BUFFER_BIT);
-        gl.drawArrays(gl.TRIANGLES, 0, coordinates.length / 2);
+        gl.drawElements(gl.TRIANGLES, indices.length, gl.UNSIGNED_SHORT, 0);
       },
       dispose,
     };

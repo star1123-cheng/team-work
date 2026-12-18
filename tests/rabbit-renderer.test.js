@@ -86,3 +86,32 @@ test('頭頂空間縮小時限制跳高，兩側月牙掛點與網格共用同�
     }
   }
 });
+
+test('V3 全網格每 4 ms 掃描，支撐腿及飄帶不再翻面，僅保留既有小耳區域', () => {
+  const orientation = (a, b, c) => (b[0] - a[0]) * (c[1] - a[1]) - (b[1] - a[1]) * (c[0] - a[0]);
+  for (const [mode, step] of [['full', 12], ['simple', 24]]) {
+    const timing = getBattleAnimationTiming(mode);
+    const sampleTimes = new Set([382, 535, ...Array.from({ length: timing.durationMs / 4 + 1 }, (_, i) => i * 4)]);
+    for (const ms of sampleTimes) {
+      const { joints } = rabbitPose(ms, timing, mode);
+      let reversed = 0;
+      for (let y = 0; y < 723; y += step) {
+        for (let x = 0; x < 768; x += step) {
+          const right = Math.min(x + step, 768), bottom = Math.min(y + step, 723);
+          const [a, b, c, d] = [[x, y], [right, y], [x, bottom], [right, bottom]].map(([u, v]) => {
+            const point = [];
+            rabbitWarp(u, v, joints, point, 0);
+            return point;
+          });
+          for (const area of [orientation(a, b, c), orientation(c, b, d)]) {
+            if (area > 0) continue;
+            reversed += 1;
+            assert.ok(mode === 'full' && x >= 340 && y < 245, `${mode} ${ms} ms (${x}, ${y}) 新增區域翻面`);
+          }
+        }
+      }
+      assert.ok(reversed <= (mode === 'full' ? 32 : 0));
+      if (ms === 382 || ms === 535) assert.equal(reversed, 0);
+    }
+  }
+});
