@@ -424,14 +424,16 @@ export function createBattleEffects(stage, { select, note, robotId }) {
     };
   }
 
-  function attack(kind, { from, to, landed, label, onImpact, onComplete }) {
+  function attack(kind, { from, to, landed, label, wrong = false, onImpact, onComplete }) {
     timeline.cancel();
     audio.clearBattle();
+    if (wrong) audio.play('wrong', 'battle');
     const mode = getMode();
     const timing = getBattleAnimationTiming(mode);
     const art = rigs.get(from).querySelector('.fighter-art');
+    const resolvedKind = art.dataset.robotId === 'dragon' ? 'impact' : isThunderArt(art) ? 'lightning' : kind;
     const renderer = (setup, actor) => (elapsed) => {
-      const run = start(kind, mode);
+      const run = start(resolvedKind, mode);
       const dispose = () => {
         try {
           actor?.dispose();
@@ -446,7 +448,7 @@ export function createBattleEffects(stage, { select, note, robotId }) {
         throw error;
       }
     };
-    const classic = renderer((run, elapsed) => renderAttack(run, kind, { from, to, landed, label }, timing, elapsed));
+    const classic = renderer((run, elapsed) => renderAttack(run, resolvedKind, { from, to, landed, label }, timing, elapsed));
     const dragon = art.dataset.robotId === 'dragon';
     const cosmic = art.dataset.robotId === 'cosmic';
     const rabbit = art.dataset.robotId === 'rabbit';
@@ -464,7 +466,7 @@ export function createBattleEffects(stage, { select, note, robotId }) {
         const actor = createActor({
           art, layer, target: () => anchor(to), mode, timing, getLayoutVersion: () => layoutVersion,
         });
-        character = renderer((run, elapsed) => renderAttack(run, cosmic || rabbit || shadow || angel || titan || cat ? kind : dragon ? 'impact' : 'lightning',
+        character = renderer((run, elapsed) => renderAttack(run, resolvedKind,
           { from, to, landed, label }, timing, elapsed, actor), actor);
       } catch (error) {
         warnBattleAnimation('角色專屬動畫準備失敗，沿用通用演出', error);
@@ -474,18 +476,18 @@ export function createBattleEffects(stage, { select, note, robotId }) {
       let contact;
       return (elapsed) => {
         if (!contact && elapsed >= timing.impactMs && elapsed < timing.durationMs) {
-          contact = place(landed ? 'effect-ring effect-electric' : 'effect-ring effect-shield-glow', anchor(to));
+          contact = place(landed ? (resolvedKind === 'lightning' ? 'effect-ring effect-electric' : 'effect-ring effect-ember') : 'effect-ring effect-shield-glow', anchor(to));
         }
       };
     });
-    audio.play(`${kind}Charge`, 'battle');
+    audio.play(`${resolvedKind}Charge`, 'battle');
     timeline.play({
       timing,
       renderers: [...timeline.prepare(character, classic), minimal],
-      onRelease: () => audio.play(`${kind}Launch`, 'battle'),
+      onRelease: () => audio.play(`${resolvedKind}Launch`, 'battle'),
       onImpact() {
         if (landed) {
-          audio.play(`${kind}Hit`, 'battle');
+          audio.play(`${resolvedKind}Hit`, 'battle');
           audio.play('hurt', 'battle');
         } else {
           audio.play('shield', 'battle');

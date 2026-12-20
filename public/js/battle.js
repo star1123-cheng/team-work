@@ -360,9 +360,8 @@ function initializeBattle(view, { profile, robot, questions: bank, result, onBac
         skillCards.find(({ use }) => !use.disabled)?.use.focus({ preventScroll: true });
       }
     };
-    if (record?.status === 'incorrect') audio.play('wrong', 'battle');
     effects.attack(attackingPlayer ? 'lightning' : 'impact', {
-      from, to, landed: !correct, label: attackingPlayer ? '電腦答對了！' : '答對了！',
+      from, to, landed: !correct, wrong: record?.status === 'incorrect', label: attackingPlayer ? '電腦答對了！' : '答對了！',
       onImpact: () => {
         if (disposed || state !== next) return;
         visibleHp = next.hp;
