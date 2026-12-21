@@ -105,6 +105,7 @@ function initializeBattle(view, { profile, robot, questions: bank, result, onBac
   effects = createBattleEffects(arena, {
     select: el('effect-setting'),
     note: view.querySelector('#battle-motion-note'),
+    robotId: robot.robotId,
   });
   const skills = view.querySelector('.battle-skills');
   const questionPanel = view.querySelector('.battle-center');
@@ -359,20 +360,15 @@ function initializeBattle(view, { profile, robot, questions: bank, result, onBac
         skillCards.find(({ use }) => !use.disabled)?.use.focus({ preventScroll: true });
       }
     };
-    if (correct) {
-      effects.defend(to, { onComplete, label: attackingPlayer ? '電腦答對了！' : '答對了！' });
-    } else {
-      if (record?.status === 'incorrect') audio.play('wrong', 'battle');
-      effects.attack(attackingPlayer ? 'lightning' : 'impact', {
-        from, to, landed: true,
-        onImpact: () => {
-          if (disposed || state !== next) return;
-          visibleHp = next.hp;
-          showHealth();
-        },
-        onComplete,
-      });
-    }
+    effects.attack(attackingPlayer ? 'lightning' : 'impact', {
+      from, to, landed: !correct, wrong: record?.status === 'incorrect', label: attackingPlayer ? '電腦答對了！' : '答對了！',
+      onImpact: () => {
+        if (disposed || state !== next) return;
+        visibleHp = next.hp;
+        showHealth();
+      },
+      onComplete,
+    });
   }
 
   function showResult(outcome, { example = false, history = [] } = {}) {
