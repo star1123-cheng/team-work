@@ -85,7 +85,8 @@ function stopCue(group) {
 }
 
 function clearCues(scopes) {
-  for (const group of groups) {
+  // 只清理本次呼叫開始時的音源，避免同步重入新增的音源被停止。
+  for (const group of [...groups]) {
     if (!scopes || scopes.includes(group.scope)) stopCue(group);
   }
 }
