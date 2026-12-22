@@ -22,8 +22,6 @@ const effectFiles = {
 const warmedArt = new Map();
 
 export function prepareBattleEffects() {
-  // 選用角色素材在背景解碼，不加入競技場入口的必要素材清單。
-  prepareDragonArt();
   return Object.values(effectFiles).map((file) => {
     if (!warmedArt.has(file)) {
       const image = new Image();
@@ -50,6 +48,7 @@ export function createBattleEffects(stage, { select, note, robotId }) {
   const timeline = createBattleAnimation();
   let layoutVersion = 0;
   const resize = new ResizeObserver(() => { layoutVersion += 1; });
+  let disposed = false;
   let sequence;
   let cueAnimation;
   let cueTimer;
@@ -68,7 +67,9 @@ export function createBattleEffects(stage, { select, note, robotId }) {
   }
 
   function announce(text) {
+    if (disposed) return;
     clearCue();
+    if (disposed) return;
     cue.textContent = text;
     cue.hidden = false;
     const mode = getMode();
@@ -119,7 +120,12 @@ export function createBattleEffects(stage, { select, note, robotId }) {
   }
 
   function syncMode() {
+    if (disposed) return;
     const mode = getMode();
+    // 依場上角色與有效動效模式背景載入，不加入入口等待。
+    if (mode !== 'reduced' && [...rigs.values()].some((rig) => rig.querySelector('.fighter-art')?.dataset.robotId === 'dragon')) {
+      prepareDragonArt();
+    }
     select.value = getEffectSetting();
     stage.dataset.effectMode = mode;
     note.textContent = mode === 'reduced' ? '已依系統設定減少動態效果。' : '';
@@ -129,6 +135,7 @@ export function createBattleEffects(stage, { select, note, robotId }) {
   }
 
   function changeSetting() {
+    if (disposed) return;
     setEffectSetting(select.value);
     syncMode();
   }
@@ -425,9 +432,13 @@ export function createBattleEffects(stage, { select, note, robotId }) {
   }
 
   function attack(kind, { from, to, landed, label, wrong = false, onImpact, onComplete }) {
+    if (disposed) return;
     timeline.cancel();
+    if (disposed) return;
     audio.clearBattle();
+    if (disposed) return;
     if (wrong) audio.play('wrong', 'battle');
+    if (disposed) return;
     const mode = getMode();
     const timing = getBattleAnimationTiming(mode);
     const art = rigs.get(from).querySelector('.fighter-art');
@@ -456,14 +467,16 @@ export function createBattleEffects(stage, { select, note, robotId }) {
     const angel = art.dataset.robotId === 'angel';
     const titan = art.dataset.robotId === 'titan';
     const cat = art.dataset.robotId === 'cat';
+    if (dragon && mode !== 'reduced') prepareDragonArt();
     if (cosmic && mode !== 'reduced') prepareCosmicArt();
     let character;
+    let actor;
     if (cat || titan || angel || shadow || rabbit || (cosmic && canRenderCosmic(mode)) || (dragon && canRenderDragon(mode)) || isThunderArt(art)) {
       try {
         // 在共用時鐘啟動前上傳貼圖，避免第一幀跳過蓄力。
         const createActor = cat ? createCatRenderer : titan ? createTitanRenderer : angel ? createAngelRenderer : shadow ? createShadowRenderer : rabbit ? createRabbitRenderer
           : cosmic ? createCosmicRenderer : dragon ? createDragonRenderer : createThunderRenderer;
-        const actor = createActor({
+        actor = createActor({
           art, layer, target: () => anchor(to), mode, timing, getLayoutVersion: () => layoutVersion,
         });
         character = renderer((run, elapsed) => renderAttack(run, resolvedKind,
@@ -480,7 +493,12 @@ export function createBattleEffects(stage, { select, note, robotId }) {
         }
       };
     });
-    audio.play(`${resolvedKind}Charge`, 'battle');
+    if (!disposed) audio.play(`${resolvedKind}Charge`, 'battle');
+    if (disposed) {
+      // actor 尚未交給 timeline，銷毀時必須由本次建立流程收回。
+      try { actor?.dispose(); } catch (error) { warnBattleAnimation('角色專屬動畫清理失敗', error); }
+      return;
+    }
     timeline.play({
       timing,
       renderers: [...timeline.prepare(character, classic), minimal],
@@ -501,12 +519,14 @@ export function createBattleEffects(stage, { select, note, robotId }) {
   }
 
   function dispose() {
+    if (disposed) return;
+    disposed = true;
+    audio.clearBattle();
     select.removeEventListener('change', changeSetting);
     motion.removeEventListener('change', syncMode);
     resize.disconnect();
     timeline.dispose();
     clearCue();
-    audio.clearBattle();
     anchorMarkers.forEach((marker) => marker.remove());
   }
 
@@ -525,9 +545,11 @@ export function createBattleEffects(stage, { select, note, robotId }) {
     attack,
     announce,
     clear() {
+      if (disposed) return;
       timeline.cancel();
+      if (disposed) return;
       clearCue();
-      audio.clearBattle();
+      if (!disposed) audio.clearBattle();
     },
     dispose,
   };

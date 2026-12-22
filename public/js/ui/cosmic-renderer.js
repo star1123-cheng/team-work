@@ -46,7 +46,7 @@ export function cosmicPlacement(box, mirrored) {
   };
 }
 
-export function createCosmicRenderer({ art, layer, target, timing, mode }) {
+export function createCosmicRenderer({ art, layer, target, timing, mode, getLayoutVersion }) {
   if (!art.naturalWidth || !canRenderCosmic(mode)) throw new Error('星穹素材尚未就緒');
   const reduced = mode === 'reduced';
   const mirrored = art.dataset.mirrored === 'true';
@@ -88,26 +88,42 @@ export function createCosmicRenderer({ art, layer, target, timing, mode }) {
     const ray = reduced ? null : svg('g', 'cosmic-ray', fx);
     const lines = ray ? ['halo', 'light', 'core'].map((name) => svg('line', `cosmic-ray-${name}`, ray)) : [];
     const rings = ray ? Array.from({ length: mode === 'simple' ? 2 : 6 }, () => svg('ellipse', 'cosmic-ray-ring', ray)) : [];
+    let layout, version, viewportWidth, viewportHeight;
+    function measure() {
+      const nextVersion = getLayoutVersion();
+      // RAF 可能早於 ResizeObserver；同步確認 viewport 與舞台實際尺寸。
+      const nextWidth = window.innerWidth;
+      const nextHeight = window.innerHeight;
+      const stage = layer.getBoundingClientRect();
+      if (layout && version === nextVersion && viewportWidth === nextWidth && viewportHeight === nextHeight
+          && layout.stage.width === stage.width && layout.stage.height === stage.height) return layout;
+      const stance = art.parentElement.getBoundingClientRect();
+      const availableWidth = art.clientWidth;
+      const bottom = art.clientHeight;
+      const height = Math.min(bottom, availableWidth * art.naturalHeight / art.naturalWidth);
+      const width = height * art.naturalWidth / art.naturalHeight;
+      const center = availableWidth / 2;
+      const side = cosmicPlacement({ center, bottom, height, availableWidth }, mirrored);
+      // 待機圖右拳亮邊 (540, 290)，只用於原始立繪的定點提示。
+      const idlePalm = { x: center + width * ((mirrored ? 1 - 540 / 702 : 540 / 702) - .5),
+        y: bottom - height * (1 - 290 / 768) };
+      layout = { stance, stage, height, width, center, bottom, side, idlePalm };
+      version = nextVersion;
+      viewportWidth = nextWidth;
+      viewportHeight = nextHeight;
+      return layout;
+    }
     return {
       ownsAttackVisuals: true,
       render(elapsed) {
         const frame = cosmicFrame(elapsed, timing, mode);
-        const stance = art.parentElement.getBoundingClientRect();
-        const stage = layer.getBoundingClientRect();
-        const height = Math.min(art.clientHeight, art.clientWidth * art.naturalHeight / art.naturalWidth);
-        const width = height * art.naturalWidth / art.naturalHeight;
-        const center = art.clientWidth / 2;
-        const bottom = art.clientHeight;
-        const side = cosmicPlacement({ center, bottom, height, availableWidth: art.clientWidth }, mirrored);
+        const { stance, stage, height, width, center, bottom, side, idlePalm } = measure();
         if (pose) {
           place(orbit, center - width / 2, bottom - height, width, height);
           place(pose, side.left, side.top, side.width, side.height);
           pose.style.opacity = orbit.style.opacity = frame.blend;
           art.style.opacity = 1 - frame.blend;
         }
-        // 待機圖右拳亮邊 (540, 290)，只用於原始立繪的定點提示。
-        const idlePalm = { x: center + width * ((mirrored ? 1 - 540 / 702 : 540 / 702) - .5),
-          y: bottom - height * (1 - 290 / 768) };
         const palm = reduced ? idlePalm : side.palm;
         const origin = { x: stance.left - stage.left + palm.x, y: stance.top - stage.top + palm.y };
         const chargeX = stance.left - stage.left + idlePalm.x + (palm.x - idlePalm.x) * frame.blend;

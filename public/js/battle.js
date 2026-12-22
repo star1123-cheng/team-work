@@ -101,12 +101,6 @@ function initializeBattle(view, { profile, robot, questions: bank, result, onBac
   const roundLabel = el('round');
   const roundSegments = Array.from({ length: roundLimit }, () => document.createElement('span'));
   el('round-segments').replaceChildren(...roundSegments);
-  const arena = view.querySelector('.battle-grid');
-  effects = createBattleEffects(arena, {
-    select: el('effect-setting'),
-    note: view.querySelector('#battle-motion-note'),
-    robotId: robot.robotId,
-  });
   const skills = view.querySelector('.battle-skills');
   const questionPanel = view.querySelector('.battle-center');
   const form = view.querySelector('.answer-form');
@@ -127,6 +121,12 @@ function initializeBattle(view, { profile, robot, questions: bank, result, onBac
   el('computer-character').textContent = getRobotCharacter().label;
   setBattleRobotArt(el('player-art'), robot, 'right');
   setBattleRobotArt(el('computer-art'), 'red', 'left');
+  const arena = view.querySelector('.battle-grid');
+  effects = createBattleEffects(arena, {
+    select: el('effect-setting'),
+    note: view.querySelector('#battle-motion-note'),
+    robotId: robot.robotId,
+  });
   const skillCards = questions.map((question) => {
     const card = document.createElement('article');
     card.className = 'battle-skill';
