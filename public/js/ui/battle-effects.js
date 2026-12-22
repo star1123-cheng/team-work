@@ -22,8 +22,6 @@ const effectFiles = {
 const warmedArt = new Map();
 
 export function prepareBattleEffects() {
-  // 選用角色素材在背景解碼，不加入競技場入口的必要素材清單。
-  prepareDragonArt();
   return Object.values(effectFiles).map((file) => {
     if (!warmedArt.has(file)) {
       const image = new Image();
@@ -124,6 +122,10 @@ export function createBattleEffects(stage, { select, note, robotId }) {
   function syncMode() {
     if (disposed) return;
     const mode = getMode();
+    // 依場上角色與有效動效模式背景載入，不加入入口等待。
+    if (mode !== 'reduced' && [...rigs.values()].some((rig) => rig.querySelector('.fighter-art')?.dataset.robotId === 'dragon')) {
+      prepareDragonArt();
+    }
     select.value = getEffectSetting();
     stage.dataset.effectMode = mode;
     note.textContent = mode === 'reduced' ? '已依系統設定減少動態效果。' : '';
@@ -465,6 +467,7 @@ export function createBattleEffects(stage, { select, note, robotId }) {
     const angel = art.dataset.robotId === 'angel';
     const titan = art.dataset.robotId === 'titan';
     const cat = art.dataset.robotId === 'cat';
+    if (dragon && mode !== 'reduced') prepareDragonArt();
     if (cosmic && mode !== 'reduced') prepareCosmicArt();
     let character;
     let actor;

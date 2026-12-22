@@ -4,11 +4,12 @@ import { dragonPoint, dragonPose } from '../public/js/ui/dragon-renderer.js';
 import { getBattleAnimationTiming } from '../public/js/ui/battle-animation-presets.js';
 import { canRenderDragon, prepareDragonArt } from '../public/js/ui/dragon-renderer.js';
 
-test('赤龍選用素材在背景解碼，入口只等待必要特效，失敗也不重試', async () => {
+test('赤龍選用素材在背景解碼，入口只等待必要特效，失敗也不重試', async (t) => {
   const originalImage = globalThis.Image;
   const originalDocument = globalThis.document;
   const originalWindow = globalThis.window;
   const originalMatchMedia = globalThis.matchMedia;
+  const originalResizeObserver = globalThis.ResizeObserver;
   const requests = new Map();
   globalThis.Image = class {
     naturalWidth = 768;
@@ -22,15 +23,54 @@ test('赤龍選用素材在背景解碼，入口只等待必要特效，失敗�
     }
   };
   try {
-    globalThis.document = { addEventListener() {} };
+    const element = () => ({
+      dataset: {}, style: {}, classList: { toggle() {} },
+      append() {}, remove() {}, setAttribute() {},
+      addEventListener(type, callback) { this[type] = callback; },
+      removeEventListener() {},
+    });
+    globalThis.document = { addEventListener() {}, createElement: element };
+    const motion = element();
+    motion.matches = false;
+    globalThis.ResizeObserver = class { observe() {} disconnect() {} };
     globalThis.window = { addEventListener() {} };
-    globalThis.matchMedia = () => ({ matches: false });
-    const { prepareBattleEffects } = await import('../public/js/ui/battle-effects.js');
+    globalThis.matchMedia = () => motion;
+    const { prepareBattleEffects, createBattleEffects } = await import('../public/js/ui/battle-effects.js');
     const required = prepareBattleEffects();
     assert.equal(required.length, 4);
     assert.ok(required.every(({ src }) => !src.includes('robot-dragon')));
     await Promise.all(required.map((image) => image.decode()));
-    assert.equal(requests.size, 2);
+    await t.test('雙方角色與有效模式決定預載，離場重進共用圖片快取', () => {
+      assert.equal(requests.size, 0);
+      function scene(player, computer) {
+        const stage = element(), select = element(), note = element();
+        stage.querySelector = () => element();
+        stage.querySelectorAll = () => [player, computer].map((robotId, index) => {
+          const art = element();
+          art.dataset.robotId = robotId;
+          const rig = element();
+          rig.querySelector = name => name === '.fighter-art' ? art : element();
+          return { dataset: { fighter: index ? 'computer' : 'player' }, querySelector: () => rig };
+        });
+        return { effects: createBattleEffects(stage, { select, note, robotId: player }), select };
+      }
+      scene('classic', 'classic').effects.dispose();
+      assert.equal(requests.size, 0);
+      motion.matches = true;
+      const reduced = scene('classic', 'dragon');
+      assert.equal(requests.size, 0);
+      reduced.select.value = 'simple';
+      reduced.select.change();
+      assert.equal(requests.size, 0);
+      motion.matches = false;
+      motion.change();
+      assert.equal(requests.size, 2);
+      reduced.effects.dispose();
+      for (const [player, computer] of [['dragon', 'classic'], ['classic', 'dragon'], ['dragon', 'dragon']]) {
+        scene(player, computer).effects.dispose();
+        assert.equal(requests.size, 2);
+      }
+    });
     assert.equal(canRenderDragon('full'), false);
     assert.equal(canRenderDragon('reduced'), true);
     assert.equal(prepareDragonArt(), prepareDragonArt());
@@ -59,6 +99,7 @@ test('赤龍選用素材在背景解碼，入口只等待必要特效，失敗�
     globalThis.document = originalDocument;
     globalThis.window = originalWindow;
     globalThis.matchMedia = originalMatchMedia;
+    globalThis.ResizeObserver = originalResizeObserver;
   }
 });
 
